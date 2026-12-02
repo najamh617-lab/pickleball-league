@@ -1,8 +1,9 @@
 """Tiebreaker identifiers shared by league settings and the standings engine.
 
-Standings sort by each key in the league's ordered list. The full ranking
-algorithm (including multi-team head-to-head) is built in Phase 5; this
-module only defines the vocabulary and validates a league's configuration.
+Standings sort by each key in the league's ordered list. The ranking
+algorithm itself (including multi-team head-to-head) is in
+`scoring/standings.py`; this module only defines the vocabulary and
+validates a league's configuration.
 """
 
 from __future__ import annotations

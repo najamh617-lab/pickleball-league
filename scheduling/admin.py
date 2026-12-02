@@ -47,7 +47,10 @@ class GameAdmin(admin.ModelAdmin):
     list_filter = ["status", "division", "schedule__league", "slot__night__date"]
     search_fields = ["team_a__name", "team_b__name"]
     list_select_related = ["division", "slot__night", "court", "team_a", "team_b", "winner"]
-    raw_id_fields = ["schedule", "slot", "original_slot", "team_a", "team_b", "winner"]
+    raw_id_fields = ["schedule", "slot", "original_slot", "team_a", "team_b"]
+    # Results change only through scoring.services (organizer override,
+    # forfeit, cancel, reset) so every change leaves a ScoreReport trail.
+    readonly_fields = ["status", "score_a", "score_b", "winner", "result_source"]
 
     @admin.display(boolean=True, description="Make-up")
     def is_makeup(self, obj):

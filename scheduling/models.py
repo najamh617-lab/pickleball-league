@@ -1,7 +1,7 @@
 """Stored schedules: versions, nights, time slots, games and byes.
 
-The scheduling *algorithm* lives in `scheduling/engine.py` (Phase 2) as pure
-Python; these models only persist its output.
+The scheduling *algorithm* lives in `scheduling/engine.py` as pure Python;
+these models only persist its output.
 
 Foreign keys from Game to Division/Team/Court/TimeSlot use RESTRICT, not
 PROTECT: deleting a team that has games is blocked, but deleting a whole

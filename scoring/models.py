@@ -1,7 +1,7 @@
 """Score submissions and their confirmation history.
 
 The official result is copied onto `scheduling.Game` once confirmed or
-overridden (Phase 4 services). Keeping the reports separate gives an audit
+overridden (`scoring.services`). Keeping the reports separate gives an audit
 trail without making standings interpret report history.
 """
 

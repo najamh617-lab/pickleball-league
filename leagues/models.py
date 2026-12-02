@@ -227,6 +227,17 @@ class _LeagueScopedMixin(models.Model):
         self._sync_league()
         super().full_clean(*args, **kwargs)
 
+    def validate_constraints(self, exclude=None):
+        # `league` is never a form field, so ModelForms (including the admin)
+        # pass it in `exclude`, and Django then skips every constraint that
+        # mentions it. Those are exactly the one-per-league rules, so a
+        # duplicate would reach the database as an IntegrityError (a 500).
+        # The value is derived, never user input, so always check them.
+        self._sync_league()
+        if exclude:
+            exclude = set(exclude) - {"league"}
+        super().validate_constraints(exclude=exclude)
+
     def save(self, *args, **kwargs):
         self._sync_league()
         super().save(*args, **kwargs)
@@ -257,6 +268,7 @@ class Registration(_LeagueScopedMixin):
                 fields=["league", "player"],
                 condition=~Q(status="withdrawn"),
                 name="one_active_registration_per_league",
+                violation_error_message="This player is already registered in this league.",
             ),
         ]
 
@@ -298,6 +310,28 @@ class Team(_LeagueScopedMixin):
         if self.division_id:
             self.league_id = self.division.league_id
 
+    def clean(self):
+        # Enforced on the model (not only in leagues.services) so the admin
+        # follows the same rule. Moving a team after it is scheduled would
+        # leave its games and its players' registrations behind.
+        if not self.pk or not self.division_id:
+            return
+        previous = Team.objects.filter(pk=self.pk).values_list("division_id", "league_id").first()
+        if previous is None or previous[0] == self.division_id:
+            return
+        if previous[1] != self.division.league_id:
+            raise ValidationError({"division": "A team can't move to a different league."})
+        from scheduling.models import Game, Schedule
+
+        on_published = Game.objects.filter(
+            Q(team_a_id=self.pk) | Q(team_b_id=self.pk),
+            schedule__status=Schedule.Status.PUBLISHED,
+        ).exists()
+        if on_published:
+            raise ValidationError(
+                {"division": "This team is on the published schedule, so it can't change division."}
+            )
+
     @property
     def is_full(self) -> bool:
         return self.memberships.count() >= self.division.league.team_size
@@ -315,7 +349,9 @@ class TeamMembership(_LeagueScopedMixin):
         constraints = [
             # A10: one team per player per league, so nobody is double-booked.
             models.UniqueConstraint(
-                fields=["league", "player"], name="one_team_per_player_per_league"
+                fields=["league", "player"],
+                name="one_team_per_player_per_league",
+                violation_error_message="This player is already on a team in this league.",
             ),
         ]
 
@@ -323,8 +359,13 @@ class TeamMembership(_LeagueScopedMixin):
         return f"{self.player} on {self.team}"
 
     def _sync_league(self):
-        if self.team_id:
-            self.league_id = self.team.league_id
+        # Use the attached Team object, not just team_id: in the admin's
+        # "add team" page the parent team isn't saved yet while its member
+        # rows are validated. Read through the division because that team
+        # may not have synced its own league yet.
+        team = self.team if self.team_id or "team" in self._state.fields_cache else None
+        if team is not None and team.division_id:
+            self.league_id = team.division.league_id
 
     def clean(self):
         # Team size comes from the league setting, so singles needs no schema change.

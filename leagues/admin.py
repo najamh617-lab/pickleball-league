@@ -1,10 +1,12 @@
 """Django admin for staff/superusers.
 
-Organizers use the app's own pages (Phase 3); the admin is the back-office
-tool for the site operator, so it isn't scoped per organizer.
+Organizers use the app's own pages under /organize/; the admin is the
+back-office tool for the site operator, so it isn't scoped per organizer.
 """
 
 from django.contrib import admin
+from django.core.exceptions import ValidationError
+from django.forms.models import BaseInlineFormSet
 
 from .models import Court, Division, League, Registration, Team, TeamMembership
 
@@ -96,8 +98,33 @@ class RegistrationAdmin(admin.ModelAdmin):
         self.message_user(request, f"Approved {updated} registration(s).")
 
 
+class TeamMembershipFormSet(BaseInlineFormSet):
+    """Checks the roster as a whole.
+
+    Each membership row only sees players already saved, so two new rows
+    added together could overfill a team or list the same player twice.
+    """
+
+    def clean(self):
+        super().clean()
+        team = self.instance
+        if any(self.errors) or not team.division_id:
+            return
+        players = [
+            form.cleaned_data["player"]
+            for form in self.forms
+            if form.cleaned_data.get("player") and not form.cleaned_data.get("DELETE")
+        ]
+        if len({p.pk for p in players}) != len(players):
+            raise ValidationError("A player can only be listed once.")
+        limit = team.division.league.team_size
+        if len(players) > limit:
+            raise ValidationError(f"A team in this league can have at most {limit} player(s).")
+
+
 class TeamMembershipInline(admin.TabularInline):
     model = TeamMembership
+    formset = TeamMembershipFormSet
     extra = 0
     raw_id_fields = ["player"]
 
