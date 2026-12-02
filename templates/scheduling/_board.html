@@ -1,0 +1,30 @@
+<div id="board"{% if poll %} hx-get="{% url 'tonight_board' league.slug %}" hx-trigger="every {{ BOARD_POLL_SECONDS }}s" hx-swap="outerHTML"{% endif %}>
+{% if grid %}
+  <div class="spread">
+    <h2 style="margin:0">{{ night_label }} · {{ grid.night.date|date:"l, M j" }}</h2>
+    {% if poll %}<span class="badge live">Live</span>{% endif %}
+  </div>
+  <p class="muted">{% if poll %}Updates every {{ BOARD_POLL_SECONDS }} seconds · last checked {% now "g:i:s A" %}{% endif %}</p>
+  {% if grid.night.status == "cancelled" %}<p class="callout bad">This night is cancelled{% if grid.night.cancel_reason %} ({{ grid.night.cancel_reason }}){% endif %}. Games moved to make-up spots.</p>{% endif %}
+  {% for row in grid.rows %}
+    {% if row.cells|length %}
+    <section class="board-slot">
+      <h3>{{ row.slot.starts_at|date:"g:i A" }}</h3>
+      <div class="courts">
+        {% for game in row.cells %}
+          {% if game %}
+            <a class="court" href="{% url 'game_detail' game.pk %}" style="color:inherit;text-decoration:none">
+              <div class="court-name"><span>{{ game.court.name }}</span><span>{{ game.division.name }}</span></div>
+              <div class="line{% if game.winner_id == game.team_a_id %} won{% endif %}"><span>{{ game.team_a.name }}</span><span class="score">{% if game.score_a is not None %}{{ game.score_a }}{% elif game.pending %}{{ game.pending.score_a }}{% endif %}</span></div>
+              <div class="line{% if game.winner_id == game.team_b_id %} won{% endif %}"><span>{{ game.team_b.name }}</span><span class="score">{% if game.score_b is not None %}{{ game.score_b }}{% elif game.pending %}{{ game.pending.score_b }}{% endif %}</span></div>
+              <div style="margin-top:.35rem">{% include "_status.html" %}{% if game.status == "scheduled" and not game.pending %}<span class="badge">Up next</span>{% endif %}</div>
+            </a>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  {% empty %}<p class="muted">No games this night.</p>{% endfor %}
+  {% if grid.byes %}<p class="muted">Byes: {% for bye in grid.byes %}{{ bye.team.name }} ({{ bye.division.name }}){% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+{% else %}<p class="muted">No nights scheduled.</p>{% endif %}
+</div>

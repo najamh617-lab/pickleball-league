@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block content %}
+{% include "_league_tabs.html" %}
+<div class="card">
+  <div class="spread"><h2 style="margin:0">{{ team.name }}</h2><span class="badge brand">{{ team.division.name }}</span></div>
+  <p class="muted">{% for m in members %}{{ m.player.display_name }}{% if not forloop.last %} &amp; {% endif %}{% empty %}No players yet{% endfor %}</p>
+  {% if standing %}<p><strong>{{ standing.wins }}–{{ standing.losses }}</strong> · {{ standing.points_for }} points scored · rank {% if standing.tied %}T-{% endif %}{{ standing.rank }}</p>{% endif %}
+</div>
+<div class="card">
+  <h3>Games</h3>
+  {% for game in games %}{% include "_game.html" %}{% empty %}<p class="muted">The schedule isn't published yet.</p>{% endfor %}
+  {% for bye in byes %}<p class="muted">Bye: {{ bye.night.date|date:"D M j" }} (round {{ bye.round_number }})</p>{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block content %}
+<div class="card" style="max-width:480px;margin:auto">
+  <h1>Join {{ team.name }}</h1>
+  <p>{{ league.name }} · {{ team.division.name }}</p>
+  <p class="muted">Current players: {% for m in members %}{{ m.player.display_name }}{% if not forloop.last %}, {% endif %}{% empty %}none{% endfor %}</p>
+  {% if user.is_authenticated %}
+    <form method="post">{% csrf_token %}<button class="block" type="submit">Join this team</button></form>
+  {% else %}
+    <p>Create an account or log in first; you'll come right back here.</p>
+    <a class="btn block" href="{% url 'signup' %}?next={{ request.path|urlencode }}">Sign up</a>
+    <p style="margin-top:.75rem;text-align:center"><a href="{% url 'login' %}?next={{ request.path|urlencode }}">I already have an account</a></p>
+  {% endif %}
+</div>{% endblock %}

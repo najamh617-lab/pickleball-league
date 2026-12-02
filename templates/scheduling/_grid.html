@@ -1,0 +1,14 @@
+{% for grid in grids %}
+  <div class="card">
+    <div class="spread"><h3>Week {{ grid.night.week_number }} · {{ grid.night.date|date:"D M j" }}</h3>
+      <span>{% if grid.night.status == "cancelled" %}<span class="badge cancelled">Cancelled</span>{% endif %} <small>{{ grid.game_count }} games</small></span></div>
+    <div class="table-wrap"><table class="grid-table">
+      <tr><th>Time</th>{% for court in grid.courts %}<th>{{ court.name }}</th>{% endfor %}</tr>
+      {% for row in grid.rows %}<tr>
+        <td>{{ row.slot.starts_at|date:"g:i A" }}</td>
+        {% for game in row.cells %}<td>{% if game %}<a class="cell{% if game.original_slot_id %} makeup{% endif %}" href="{% url 'organizer_game' league.slug game.pk %}">{{ game.team_a.name }}<br>vs {{ game.team_b.name }}<small>{{ game.division.name }}{% if game.status != "scheduled" %} · {{ game.get_status_display }}{% if game.score_a is not None %} {{ game.score_a }}–{{ game.score_b }}{% endif %}{% elif game.pending %} · pending{% endif %}</small></a>{% endif %}</td>{% endfor %}
+      </tr>{% endfor %}
+    </table></div>
+    {% if grid.byes %}<p class="muted" style="margin-top:.5rem">Byes: {% for bye in grid.byes %}{{ bye.team.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  </div>
+{% endfor %}

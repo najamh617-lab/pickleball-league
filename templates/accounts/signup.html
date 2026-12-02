@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Sign up{% endblock %}{% block content %}
+<div class="card" style="max-width:480px;margin:auto">
+  <h1>Create your account</h1>
+  <p class="muted">You need an account to join a league, see your games and enter scores.</p>
+  <form method="post">{% csrf_token %}
+    {{ form.as_div }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="block" type="submit">Sign up</button>
+  </form>
+  <p style="margin-top:1rem">Already have an account? <a href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Log in</a></p>
+</div>{% endblock %}

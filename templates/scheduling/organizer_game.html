@@ -1,0 +1,54 @@
+{% extends "base.html" %}{% block content %}
+{% include "_org_tabs.html" with tab="schedule" %}
+<div class="card">
+  <div class="spread"><h2 style="margin:0">{{ game.team_a.name }} vs {{ game.team_b.name }}</h2>{% include "_status.html" %}</div>
+  <p class="muted">{{ game.division.name }} · {{ game.slot.starts_at|date:"D M j, g:i A" }} · {{ game.court.name }} · cycle {{ game.cycle }}, round {{ game.round_number }}
+  {% if game.original_slot_id %}<br>Make-up for {{ game.original_slot.starts_at|date:"D M j, g:i A" }}{% endif %}</p>
+  {% if game.score_a is not None %}<p class="stat">{{ game.score_a }} – {{ game.score_b }}</p>{% endif %}
+  <a href="{% url 'organizer_schedule' league.slug %}">← Back to schedule</a>
+</div>
+
+{% if published %}
+<div class="card">
+  <h3>Result</h3>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="score">
+    <div class="score-inputs">
+      <div>{{ score_form.score_a.label_tag }}{{ score_form.score_a }}</div>
+      <div>{{ score_form.score_b.label_tag }}{{ score_form.score_b }}</div>
+    </div>
+    <p class="helptext">Games to {{ league.points_to_win }}, win by {{ league.win_by }}. Saving here makes it final, whatever the teams reported.</p>
+    <button type="submit">Save final score</button>
+  </form>
+  <div class="row" style="margin-top:1rem">
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="forfeit"><input type="hidden" name="team" value="{{ game.team_a_id }}"><button class="secondary small" type="submit">{{ game.team_a.name }} forfeits</button></form>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="forfeit"><input type="hidden" name="team" value="{{ game.team_b_id }}"><button class="secondary small" type="submit">{{ game.team_b.name }} forfeits</button></form>
+    {% if game.status != "cancelled" %}<form method="post" onsubmit="return confirm('Cancel this game? It will not count in standings.')">{% csrf_token %}<input type="hidden" name="action" value="cancel"><button class="danger small" type="submit">Cancel game</button></form>{% endif %}
+    {% if game.status != "scheduled" %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="reset"><button class="secondary small" type="submit">Reset to scheduled</button></form>{% endif %}
+  </div>
+  {% if reports %}<h3 style="margin-top:1rem">Score history</h3>
+    {% for r in reports %}<div><small>{{ r.created_at|date:"M j g:i A" }} · {{ r.submitting_team.name|default:"Organizer" }} reported {{ r.score_a }}–{{ r.score_b }} · {{ r.get_status_display }}{% if r.note %} · “{{ r.note }}”{% endif %}</small></div>{% endfor %}{% endif %}
+</div>
+{% endif %}
+
+{% if editable %}
+<div class="grid-2">
+  <div class="card">
+    <h3>Swap with another game</h3>
+    <p class="muted">The two matchups trade time slots and courts.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="swap">
+      <select name="other" required>{% for g in swap_options %}<option value="{{ g.pk }}">{{ g.slot.starts_at|date:"D M j g:i A" }} · {{ g.court.name }} · {{ g.team_a.name }} vs {{ g.team_b.name }}</option>{% endfor %}</select>
+      <button class="secondary" type="submit" style="margin-top:.5rem">Swap</button>
+    </form>
+  </div>
+  <div class="card">
+    <h3>Move to an open spot</h3>
+    {% if open_cells %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="move">
+      <select name="cell" required>{% for slot, court in open_cells %}<option value="{{ slot.pk }}:{{ court.pk }}">{{ slot.starts_at|date:"D M j g:i A" }} · {{ court.name }}</option>{% endfor %}</select>
+      <button class="secondary" type="submit" style="margin-top:.5rem">Move</button>
+    </form>
+    {% else %}<p class="muted">Every court is booked in every slot.</p>{% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

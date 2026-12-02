@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% block content %}
+<p><a href="{% url 'public_schedule' league.slug %}">← {{ league.name }}</a></p>
+<div class="card">
+  <div class="spread"><small>{{ game.division.name }} · {{ game.slot.starts_at|date:"D M j, g:i A" }} · {{ game.court.name }}</small>{% include "_status.html" %}</div>
+  <div class="court" style="box-shadow:none;border:0;padding:.5rem 0">
+    <div class="line{% if game.winner_id == game.team_a_id %} won{% endif %}"><a href="{% url 'team_detail' league.slug game.team_a_id %}">{{ game.team_a.name }}</a><span class="score">{% if game.score_a is not None %}{{ game.score_a }}{% elif pending %}{{ pending.score_a }}{% endif %}</span></div>
+    <div class="line{% if game.winner_id == game.team_b_id %} won{% endif %}"><a href="{% url 'team_detail' league.slug game.team_b_id %}">{{ game.team_b.name }}</a><span class="score">{% if game.score_b is not None %}{{ game.score_b }}{% elif pending %}{{ pending.score_b }}{% endif %}</span></div>
+  </div>
+  {% if pending %}<p class="callout warn">{{ pending.submitting_team.name }} reported this score. It's pending until {% if pending.submitting_team_id == game.team_a_id %}{{ game.team_b.name }}{% else %}{{ game.team_a.name }}{% endif %} confirms.</p>{% endif %}
+  {% if game.original_slot_id %}<p class="muted">Make-up game, originally {{ game.original_slot.starts_at|date:"D M j, g:i A" }}.</p>{% endif %}
+  {% if game.status == "forfeit" %}<p class="muted">Decided by forfeit.</p>{% endif %}
+  {% if is_organizer %}<a class="btn small secondary" href="{% url 'organizer_game' league.slug game.pk %}">Manage this game</a>{% endif %}
+</div>
+
+{% if can_confirm %}
+<div class="card">
+  <h3>Is this right?</h3>
+  <div class="row">
+    <form method="post" action="{% url 'confirm_score' pending.pk %}">{% csrf_token %}<button type="submit">Yes, confirm {{ pending.score_a }}–{{ pending.score_b }}</button></form>
+  </div>
+  <form method="post" action="{% url 'dispute_score' pending.pk %}" style="margin-top:1rem">{% csrf_token %}
+    {{ dispute_form.as_div }}<button class="secondary" type="submit">No, dispute it</button>
+  </form>
+</div>
+{% endif %}
+
+{% if can_submit %}
+<div class="card">
+  <h3>{% if pending %}Report a different score{% else %}Report the final score{% endif %}</h3>
+  <form method="post" action="{% url 'submit_score' game.pk %}">{% csrf_token %}
+    <div class="score-inputs">
+      <div>{{ score_form.score_a.label_tag }}{{ score_form.score_a }}</div>
+      <div>{{ score_form.score_b.label_tag }}{{ score_form.score_b }}</div>
+    </div>
+    <p class="helptext">Games to {{ league.points_to_win }}, win by {{ league.win_by }}. The other team confirms it.</p>
+    <button class="block" type="submit">Send score</button>
+  </form>
+</div>
+{% elif my_team and pending and pending.submitting_team_id == my_team.pk %}
+<div class="card"><p class="muted">You reported {{ pending.score_a }}–{{ pending.score_b }}. Waiting for the other team.</p></div>
+{% endif %}
+{% endblock %}

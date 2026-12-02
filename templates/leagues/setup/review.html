@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block content %}
+{% include "leagues/setup/_steps.html" %}
+<div class="card">
+  <h3>Will the games fit?</h3>
+  <p class="muted">{% if using_actual %}Using the teams registered so far.{% else %}Using each division's expected team count. This is checked again with real teams before the schedule is built.{% endif %}</p>
+  {% include "leagues/_feasibility.html" %}
+</div>
+<div class="card">
+  {% if league.status == "draft" %}
+    <form method="post" action="{% url 'league_status' league.slug %}">{% csrf_token %}<input type="hidden" name="action" value="open"><button class="block" type="submit">Open registration</button></form>
+  {% else %}<a class="btn block" href="{% url 'organizer_dashboard' league.slug %}">Back to dashboard</a>{% endif %}
+</div>{% endblock %}

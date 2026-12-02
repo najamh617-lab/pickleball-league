@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block content %}
+{% include "leagues/setup/_steps.html" %}
+<div class="card">
+  <p class="muted">Divisions split players by skill level. Each division gets its own round robin, and all divisions share the courts.</p>
+  <form method="post">{% csrf_token %}
+    {{ formset.management_form }}{{ formset.non_form_errors }}
+    {% for form in formset %}
+      <fieldset class="card" style="box-shadow:none">
+        {{ form.id }}{{ form.non_field_errors }}
+        <div class="field">{{ form.name.label_tag }}{{ form.name }}{{ form.name.errors }}</div>
+        <div class="inline-fields">
+          <div class="field">{{ form.expected_teams.label_tag }}{{ form.expected_teams }}{{ form.expected_teams.errors }}</div>
+          <div class="field">{{ form.max_teams.label_tag }}{{ form.max_teams }}{{ form.max_teams.errors }}</div>
+        </div>
+        {% if form.instance.pk %}<label style="font-weight:400">{{ form.DELETE }} Remove this division</label>{% endif %}
+      </fieldset>
+    {% endfor %}
+    <p class="muted">Need more? Save, and a new blank row appears.</p>
+    <button type="submit">Save and continue</button>
+  </form>
+</div>{% endblock %}

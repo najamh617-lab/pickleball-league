@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% load league_tags %}{% block title %}My games{% endblock %}{% block content %}
+<div class="spread"><h1>Hi, {{ user.player.display_name }}</h1><a href="{% url 'profile' %}">Profile</a></div>
+
+{% for report in awaiting %}
+  <div class="card callout warn">
+    <strong>Confirm a score:</strong> {{ report.game.team_a.name }} {{ report.score_a }} – {{ report.score_b }} {{ report.game.team_b.name }}
+    <div class="row" style="margin-top:.5rem">
+      <form method="post" action="{% url 'confirm_score' report.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'me' %}"><button class="small" type="submit">Confirm</button></form>
+      <a class="btn small secondary" href="{% url 'game_detail' report.game_id %}">Something's wrong</a>
+    </div>
+  </div>
+{% endfor %}
+
+{% for entry in entries %}
+  <div class="card">
+    <div class="spread"><h3><a href="{% url 'league_detail' entry.league.slug %}">{{ entry.league.name }}</a></h3><span class="badge brand">{{ entry.team.division.name }}</span></div>
+    <p>Team <a href="{% url 'team_detail' entry.league.slug entry.team.pk %}">{{ entry.team.name }}</a>{% if entry.teammates %} with {% for p in entry.teammates %}{{ p.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</p>
+    {% if entry.needs_partner %}
+      <div class="callout warn">Your team still needs a partner. Send them this link:
+        <div class="copy">{{ request.scheme }}://{{ request.get_host }}{% url 'join_team' entry.team.invite_token %}</div></div>
+    {% endif %}
+    {% if entry.upcoming %}<h3>Next games</h3>{% for game in entry.upcoming %}{% include "_game.html" %}{% endfor %}{% endif %}
+    <div class="row" style="margin-top:.5rem"><a class="btn small secondary" href="{% url 'my_schedule' %}">Full schedule</a>
+    {% if entry.league.status == "registration" or entry.league.status == "scheduling" %}
+      <form method="post" action="{% url 'league_withdraw' entry.league.slug %}" onsubmit="return confirm('Withdraw from this league?')">{% csrf_token %}<button class="small secondary" type="submit">Withdraw</button></form>
+    {% endif %}</div>
+  </div>
+{% endfor %}
+
+{% for reg in solo_registrations %}
+  <div class="card"><h3>{{ reg.league.name }}</h3><p>You're registered in {{ reg.division.name }}{% if reg.status == "waitlisted" %} on the waitlist{% endif %}. The organizer will put you on a team.</p></div>
+{% endfor %}
+
+{% if not entries and not solo_registrations %}
+  <div class="card"><p>You're not in a league yet.</p><a class="btn" href="{% url 'home' %}">Find a league</a></div>
+{% endif %}
+
+{% if organizing %}
+  <h2>Leagues you organize</h2>
+  {% for league in organizing %}<p><a href="{% url 'organizer_dashboard' league.slug %}">{{ league.name }}</a> <span class="badge">{{ league.get_status_display }}</span></p>{% endfor %}
+{% endif %}
+{% endblock %}

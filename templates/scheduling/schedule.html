@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}Schedule · {{ league.name }}{% endblock %}{% block content %}
+{% include "_league_tabs.html" with tab="schedule" %}
+{% if not schedule %}<div class="card"><p>The schedule hasn't been published yet.</p></div>{% else %}
+<form method="get" class="card row" style="gap:.5rem">
+  <select name="week" onchange="this.form.submit()"><option value="">All weeks</option>{% for w in weeks %}<option value="{{ w }}" {% if selected.week == w|stringformat:"d" %}selected{% endif %}>Week {{ w }}</option>{% endfor %}</select>
+  <select name="division" onchange="this.form.submit()"><option value="">All divisions</option>{% for d in divisions %}<option value="{{ d.pk }}" {% if selected.division == d.pk|stringformat:"d" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select>
+  <select name="team" onchange="this.form.submit()"><option value="">All teams</option>{% for t in teams %}<option value="{{ t.pk }}" {% if selected.team == t.pk|stringformat:"d" %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select>
+  <noscript><button type="submit">Filter</button></noscript>
+</form>
+{% for item in nights %}
+  <div class="card">
+    <div class="spread"><h3>Week {{ item.night.week_number }} · {{ item.night.date|date:"l, M j" }}</h3>{% if item.night.status == "cancelled" %}<span class="badge cancelled">Cancelled</span>{% endif %}</div>
+    {% if item.night.status == "cancelled" %}<p class="muted">{{ item.night.cancel_reason|default:"Cancelled" }}. Games moved to make-up spots.</p>{% endif %}
+    {% for game in item.games %}{% include "_game.html" with show_division=True %}{% endfor %}
+  </div>
+{% empty %}<div class="card"><p class="muted">No games match.</p></div>{% endfor %}
+{% endif %}{% endblock %}

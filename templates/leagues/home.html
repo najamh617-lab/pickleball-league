@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block content %}
+<h1>Leagues</h1>
+{% for league in leagues %}
+  <a class="card" style="display:block;text-decoration:none;color:inherit" href="{% url 'league_detail' league.slug %}">
+    <div class="spread"><h3>{{ league.name }}</h3><span class="badge brand">{{ league.get_status_display }}</span></div>
+    <small>{{ league.play_nights_display }} nights · starts {{ league.start_date|date:"M j, Y" }} · {{ league.num_weeks }} weeks · {{ league.team_count }} team{{ league.team_count|pluralize }}</small>
+  </a>
+{% empty %}
+  <div class="card"><p>No leagues yet.</p>{% if user.is_authenticated %}<a class="btn" href="{% url 'league_create' %}">Create a league</a>{% endif %}</div>
+{% endfor %}
+{% endblock %}

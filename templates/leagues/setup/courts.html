@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block content %}
+{% include "leagues/setup/_steps.html" %}
+<div class="card"><form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="field">{{ form.court_count.label_tag }}{{ form.court_count }}{{ form.court_count.errors }}</div>
+  <div class="inline-fields">
+    <div class="field">{{ form.start_time.label_tag }}{{ form.start_time }}{{ form.start_time.errors }}</div>
+    <div class="field">{{ form.end_time.label_tag }}{{ form.end_time }}{{ form.end_time.errors }}</div>
+    <div class="field">{{ form.slot_minutes.label_tag }}{{ form.slot_minutes }}{{ form.slot_minutes.errors }}</div>
+    <div class="field">{{ form.changeover_minutes.label_tag }}{{ form.changeover_minutes }}{{ form.changeover_minutes.errors }}</div>
+  </div>
+  <div class="field">{{ form.max_games_per_night.label_tag }}{{ form.max_games_per_night }}<span class="helptext">Total games on all courts in one night. Leave blank to use every open court.</span>{{ form.max_games_per_night.errors }}</div>
+  <p class="callout">Right now that's <strong>{{ league.slots_per_night }}</strong> game{{ league.slots_per_night|pluralize }} per court each night.</p>
+  <button type="submit">Save and continue</button>
+</form></div>{% endblock %}

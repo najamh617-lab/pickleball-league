@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block content %}
+{% include "_org_tabs.html" with tab="schedule" %}
+<div class="card">
+  <h3>Will the games fit?</h3>
+  {% include "leagues/_feasibility.html" %}
+  {% if incomplete_teams %}<p class="callout warn">{{ incomplete_teams|length }} team{{ incomplete_teams|pluralize }} {{ incomplete_teams|length|pluralize:"is,are" }} missing a player. You can still build the schedule.</p>{% endif %}
+  {% if locked %}<p class="callout">Games already have scores, so the whole schedule can't be rebuilt. Open a game to move or swap it.</p>
+  {% else %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="generate">
+      <button type="submit" {% if not report.feasible %}disabled{% endif %}>{% if draft or published %}Regenerate{% else %}Build{% endif %} schedule</button>
+    </form>
+    {% if published and not draft %}<p class="muted" style="margin-top:.5rem">Regenerating makes a new draft. The published schedule stays live until you publish the new one.</p>{% endif %}
+  {% endif %}
+</div>
+
+{% if draft %}
+  <div class="card callout">
+    <div class="spread"><strong>Draft v{{ draft.version }}</strong>
+      <div class="row">
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="discard"><button class="secondary small" type="submit">Discard</button></form>
+        <form method="post" onsubmit="return confirm('Publish this schedule? Players will see it right away.')">{% csrf_token %}<input type="hidden" name="action" value="publish"><input type="hidden" name="schedule" value="{{ draft.pk }}"><button class="small" type="submit">Publish</button></form>
+      </div>
+    </div>
+    <p style="margin:.5rem 0 0">Tap any game to move it or swap it with another game.</p>
+  </div>
+{% elif published %}
+  <div class="card callout good">Published {{ published.published_at|date:"M j, g:i A" }}. Tap a game to enter a score, record a forfeit, cancel it or move it.</div>
+{% endif %}
+{% include "scheduling/_grid.html" %}
+{% endblock %}

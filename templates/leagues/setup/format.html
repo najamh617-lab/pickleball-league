@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block content %}
+{% include "leagues/setup/_steps.html" %}
+<div class="card"><form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="field">{{ form.matchups_per_pair.label_tag }}{{ form.matchups_per_pair }}<span class="helptext">1 = everyone plays everyone once. 2 = twice, and so on.</span>{{ form.matchups_per_pair.errors }}</div>
+  <div class="inline-fields">
+    <div class="field">{{ form.points_to_win.label_tag }}{{ form.points_to_win }}{{ form.points_to_win.errors }}</div>
+    <div class="field">{{ form.win_by.label_tag }}{{ form.win_by }}{{ form.win_by.errors }}</div>
+  </div>
+  <h3>Standings</h3>
+  <div class="inline-fields">
+    <div class="field">{{ form.rule_1.label_tag }}{{ form.rule_1 }}</div>
+    <div class="field">{{ form.rule_2.label_tag }}{{ form.rule_2 }}</div>
+    <div class="field">{{ form.rule_3.label_tag }}{{ form.rule_3 }}</div>
+    <div class="field">{{ form.rule_4.label_tag }}{{ form.rule_4 }}</div>
+  </div>
+  <h3>Forfeits</h3>
+  <div class="inline-fields">
+    <div class="field">{{ form.forfeit_winner_score.label_tag }}{{ form.forfeit_winner_score }}{{ form.forfeit_winner_score.errors }}</div>
+    <div class="field">{{ form.forfeit_loser_score.label_tag }}{{ form.forfeit_loser_score }}{{ form.forfeit_loser_score.errors }}</div>
+  </div>
+  <button type="submit">Save and continue</button>
+</form></div>{% endblock %}

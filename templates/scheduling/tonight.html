@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block title %}Live · {{ league.name }}{% endblock %}{% block content %}
+{% include "_league_tabs.html" with tab="tonight" %}
+{% if not schedule %}<div class="card"><p>The schedule hasn't been published yet.</p></div>
+{% else %}{% include "scheduling/_board.html" %}{% endif %}
+{% endblock %}

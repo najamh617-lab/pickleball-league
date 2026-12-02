@@ -1,0 +1,9 @@
+<div class="spread"><h1>{{ league.name }}</h1><span class="badge brand">{{ league.get_status_display }}</span></div>
+<nav class="tabs">
+  <a href="{% url 'organizer_dashboard' league.slug %}" class="{% if tab == 'dash' %}active{% endif %}">Dashboard</a>
+  <a href="{% url 'setup_basics' league.slug %}" class="{% if tab == 'setup' %}active{% endif %}">Settings</a>
+  <a href="{% url 'organizer_teams' league.slug %}" class="{% if tab == 'teams' %}active{% endif %}">Teams</a>
+  <a href="{% url 'organizer_schedule' league.slug %}" class="{% if tab == 'schedule' %}active{% endif %}">Schedule</a>
+  <a href="{% url 'organizer_nights' league.slug %}" class="{% if tab == 'nights' %}active{% endif %}">Nights &amp; rain-outs</a>
+  <a href="{% url 'league_detail' league.slug %}">Public page</a>
+</nav>

@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block content %}
+{% include "_league_tabs.html" %}
+<div class="card" style="max-width:560px">
+  <h2 style="margin-top:0">Join {{ league.name }}</h2>
+  {% if my_team %}
+    <p>You're already on <strong>{{ my_team.name }}</strong>. <a href="{% url 'me' %}">See your games</a>.</p>
+  {% elif not form.fields.division.queryset.exists %}
+    <p>Registration is closed.</p>
+  {% else %}
+    {% if existing %}<p class="callout">You're registered in {{ existing.division.name }} without a team. You can start a team below instead.</p>{% endif %}
+    <form method="post">{% csrf_token %}
+      {{ form.non_field_errors }}
+      <div class="field">{{ form.division.label_tag }}{{ form.division }}<span class="helptext">Pick the skill level that fits you.</span></div>
+      <div class="field choice">{{ form.mode.label_tag }}{{ form.mode }}</div>
+      <div class="field">{{ form.team_name.label_tag }}{{ form.team_name }}{{ form.team_name.errors }}</div>
+      <button class="block" type="submit">Register</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

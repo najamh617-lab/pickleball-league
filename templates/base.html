@@ -1,0 +1,35 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1f6f54">
+  <title>{% block title %}Pickleball Leagues{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script src="{% static 'js/htmx.min.js' %}" defer></script>
+</head>
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  <header class="topbar">
+    <a class="brand" href="{% url 'home' %}"><span class="dot"></span> Leagues</a>
+    <nav>
+      {% if user.is_authenticated %}
+        <a href="{% url 'me' %}">My games</a>
+        <a href="{% url 'organizer_home' %}">Organize</a>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link" type="submit">Log out</button></form>
+      {% else %}
+        <a href="{% url 'login' %}?next={{ request.path|urlencode }}">Log in</a>
+        <a href="{% url 'signup' %}?next={{ request.path|urlencode }}">Sign up</a>
+      {% endif %}
+    </nav>
+  </header>
+  <main>
+    {% if messages %}
+      <ul class="messages">
+        {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer>Pickleball league scheduling</footer>
+</body>
+</html>

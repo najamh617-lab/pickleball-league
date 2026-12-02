@@ -1,0 +1,8 @@
+<h1>{{ league.name }}</h1>
+<nav class="tabs">
+  <a href="{% url 'league_detail' league.slug %}" class="{% if tab == 'home' %}active{% endif %}">Overview</a>
+  <a href="{% url 'tonight' league.slug %}" class="{% if tab == 'tonight' %}active{% endif %}">Live board</a>
+  <a href="{% url 'public_schedule' league.slug %}" class="{% if tab == 'schedule' %}active{% endif %}">Schedule</a>
+  <a href="{% url 'standings' league.slug %}" class="{% if tab == 'standings' %}active{% endif %}">Standings</a>
+  {% if is_organizer %}<a href="{% url 'organizer_dashboard' league.slug %}">Manage</a>{% endif %}
+</nav>

@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block content %}
+{% include "leagues/setup/_steps.html" %}
+<div class="card"><form method="post">{% csrf_token %}{{ form.as_div }}<button type="submit">Save and continue</button></form></div>
+{% endblock %}

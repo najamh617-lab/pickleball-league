@@ -1,0 +1,1 @@
+{% if game.status == "final" %}<span class="badge final">Final</span>{% elif game.status == "forfeit" %}<span class="badge final">Forfeit</span>{% elif game.status == "cancelled" %}<span class="badge cancelled">Cancelled</span>{% elif game.pending %}<span class="badge pending">Pending</span>{% endif %}{% if game.original_slot_id %} <span class="badge">Make-up</span>{% endif %}

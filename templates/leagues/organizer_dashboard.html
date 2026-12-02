@@ -1,0 +1,46 @@
+{% extends "base.html" %}{% block content %}
+{% include "_org_tabs.html" with tab="dash" %}
+
+{% if disputes %}<div class="card callout bad"><strong>Disputed scores need you:</strong>
+  {% for game in disputes %}<div><a href="{% url 'organizer_game' league.slug game.pk %}">{{ game.team_a.name }} vs {{ game.team_b.name }}</a> · {{ game.slot.night.date|date:"M j" }}</div>{% endfor %}</div>{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <h3>Next step</h3>
+    {% if league.status == "draft" %}
+      <p>Finish setup, then open registration so players can sign up.</p>
+      <div class="row"><a class="btn secondary" href="{% url 'setup_review' league.slug %}">Check setup</a>
+      <form method="post" action="{% url 'league_status' league.slug %}">{% csrf_token %}<input type="hidden" name="action" value="open"><button type="submit">Open registration</button></form></div>
+    {% elif league.status == "registration" %}
+      <p>Players are signing up. Close registration when you're ready to build the schedule.</p>
+      <form method="post" action="{% url 'league_status' league.slug %}">{% csrf_token %}<input type="hidden" name="action" value="close"><button type="submit">Close registration</button></form>
+    {% elif league.status == "scheduling" %}
+      <p>{% if draft %}A draft schedule is ready to review and publish.{% else %}Build the schedule from the current teams.{% endif %}</p>
+      <div class="row"><a class="btn" href="{% url 'organizer_schedule' league.slug %}">{% if draft %}Review draft{% else %}Build schedule{% endif %}</a>
+      <form method="post" action="{% url 'league_status' league.slug %}">{% csrf_token %}<input type="hidden" name="action" value="open"><button class="secondary" type="submit">Reopen registration</button></form></div>
+    {% elif league.status == "active" %}
+      <p>The league is running. Watch for disputed scores and rain-outs.</p>
+      <div class="row"><a class="btn" href="{% url 'tonight' league.slug %}">Live board</a>
+      <form method="post" action="{% url 'league_status' league.slug %}" onsubmit="return confirm('Mark the league complete?')">{% csrf_token %}<input type="hidden" name="action" value="complete"><button class="secondary" type="submit">Mark complete</button></form></div>
+    {% else %}<p>This league is complete.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h3>Share</h3>
+    <p class="muted">Players join and spectators watch from the public page:</p>
+    <div class="copy">{{ public_url }}</div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>At a glance</h3>
+  <div class="row" style="gap:2rem">
+    <div><div class="stat">{{ team_total }}</div><small>teams</small></div>
+    <div><div class="stat">{{ courts }}</div><small>courts</small></div>
+    <div><div class="stat">{{ league.slots_per_night }}</div><small>games per court per night</small></div>
+    <div><div class="stat">{{ unpaired|length }}</div><small>players without a team</small></div>
+  </div>
+  <table style="margin-top:1rem"><tr><th>Division</th><th class="num">Teams</th><th class="num">Expected</th></tr>
+  {% for d in divisions %}<tr><td>{{ d.name }}</td><td class="num">{{ d.team_count }}</td><td class="num">{{ d.expected_teams }}</td></tr>{% endfor %}</table>
+  {% if incomplete_teams %}<p class="callout warn" style="margin-top:1rem">{{ incomplete_teams|length }} team{{ incomplete_teams|pluralize }} still need{{ incomplete_teams|length|pluralize:"s," }} a player. <a href="{% url 'organizer_teams' league.slug %}">Fix teams</a></p>{% endif %}
+</div>
+{% endblock %}

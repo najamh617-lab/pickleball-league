@@ -1,0 +1,10 @@
+{% load league_tags %}{% with tz=game.schedule.league.timezone %}
+<a class="game" href="{% if org_link %}{% url 'organizer_game' game.schedule.league.slug game.pk %}{% else %}{% url 'game_detail' game.pk %}{% endif %}">
+  <div class="when">{{ game.slot.starts_at|in_tz:tz|date:"D M j" }}<br><strong>{{ game.slot.starts_at|in_tz:tz|date:"g:i A" }}</strong><br>{{ game.court.name }}</div>
+  <div class="teams">
+    <div class="team{% if game.winner_id and game.winner_id == game.team_a_id %} won{% endif %}"><span>{{ game.team_a.name }}</span><span class="score">{% if game.score_a is not None %}{{ game.score_a }}{% elif game.pending %}{{ game.pending.score_a }}{% endif %}</span></div>
+    <div class="team{% if game.winner_id and game.winner_id == game.team_b_id %} won{% endif %}"><span>{{ game.team_b.name }}</span><span class="score">{% if game.score_b is not None %}{{ game.score_b }}{% elif game.pending %}{{ game.pending.score_b }}{% endif %}</span></div>
+    {% if show_division %}<small>{{ game.division.name }}</small>{% endif %}
+  </div>
+  <div class="side">{% include "_status.html" %}</div>
+</a>{% endwith %}

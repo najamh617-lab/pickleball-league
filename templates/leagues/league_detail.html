@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% block title %}{{ league.name }}{% endblock %}{% block content %}
+{% include "_league_tabs.html" with tab="home" %}
+<div class="grid-2">
+  <div class="card">
+    <h3>About</h3>
+    <p>{{ league.play_nights_display }} nights, {{ league.start_time|time:"g:i A" }}–{{ league.end_time|time:"g:i A" }} · {{ league.num_weeks }} weeks from {{ league.start_date|date:"M j" }}<br>
+    {{ courts.count }} court{{ courts.count|pluralize }} · {{ league.get_team_size_display }} · games to {{ league.points_to_win }}, win by {{ league.win_by }}</p>
+    {% if my_team %}
+      <p class="callout good">You play for <a href="{% url 'team_detail' league.slug my_team.pk %}">{{ my_team.name }}</a>.</p>
+    {% elif my_registration %}
+      <p class="callout">You're registered in {{ my_registration.division.name }}{% if my_registration.status == "waitlisted" %} (waitlist){% else %} and waiting for a partner{% endif %}.</p>
+    {% elif registration_open %}
+      <a class="btn block" href="{% url 'league_register' league.slug %}">Join this league</a>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h3>Watch</h3>
+    <p class="muted">No login needed. Scores update on their own.</p>
+    <a class="btn secondary block" href="{% url 'tonight' league.slug %}">Open the live board</a>
+  </div>
+</div>
+{% for item in divisions %}
+  <div class="card">
+    <div class="spread"><h3>{{ item.division.name }}</h3><a href="{% url 'standings' league.slug %}">Full standings</a></div>
+    {% if item.standings %}
+      <div class="table-wrap"><table>
+        <tr><th>#</th><th>Team</th><th class="num">W</th><th class="num">L</th><th class="num">PF</th></tr>
+        {% for row in item.standings %}<tr><td>{% if row.tied %}T-{% endif %}{{ row.rank }}</td><td><a href="{% url 'team_detail' league.slug row.team.pk %}">{{ row.team.name }}</a></td><td class="num">{{ row.wins }}</td><td class="num">{{ row.losses }}</td><td class="num">{{ row.points_for }}</td></tr>{% endfor %}
+      </table></div>
+    {% else %}<p class="muted">No teams yet.</p>{% endif %}
+  </div>
+{% endfor %}
+{% endblock %}

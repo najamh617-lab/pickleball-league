@@ -1,0 +1,24 @@
+{% load league_tags %}
+{% if report.feasible %}
+  <div class="callout good"><strong>It fits.</strong> {{ report.total_games }} games across {{ report.nights }} night{{ report.nights|pluralize }}, with room for {{ report.total_capacity }}.</div>
+{% else %}
+  <div class="callout bad"><strong>It doesn't fit yet.</strong>{% for p in report.problems %}<div>{{ p }}</div>{% endfor %}</div>
+  {% if fixes %}
+    <h3>Pick a fix</h3>
+    <div class="stack">{% for fix in fixes %}
+      <form method="post" action="{% url 'apply_fix' league.slug %}">{% csrf_token %}
+        <input type="hidden" name="kind" value="{{ fix.kind }}"><input type="hidden" name="value" value="{{ fix.value }}"><input type="hidden" name="next" value="{{ request.path }}">
+        <button class="secondary block" type="submit">{{ fix.label }}</button>
+      </form>{% endfor %}</div>
+  {% endif %}
+{% endif %}
+<div class="table-wrap"><table style="margin-top:1rem">
+  <tr><th>Division</th><th class="num">Teams</th><th class="num">Games</th><th class="num">Per team</th></tr>
+  {% for div, count in report.team_counts.items %}<tr><td>{{ div }}</td><td class="num">{{ count }}</td><td class="num">{{ report.games_needed|get_item:div }}</td><td class="num">{{ report.games_per_team|get_item:div }}</td></tr>{% endfor %}
+  <tr><th>Total</th><th></th><th class="num">{{ report.total_games }}</th><th></th></tr>
+</table></div>
+<p class="muted" style="margin-top:.75rem">Games = times each pair plays × teams × (teams − 1) ÷ 2. Room = {{ report.nightly_capacity }} games a night × {{ report.nights }} nights = {{ report.total_capacity }}.</p>
+{% if report.feasible %}
+  {% if report.rainout_covered %}<p class="callout">There are {{ report.spare_capacity }} spare game spots, enough to make up a rained-out night ({{ report.busiest_night }} games at most).</p>
+  {% else %}<p class="callout warn">Only {{ report.spare_capacity }} spare game spots. A rained-out night ({{ report.busiest_night }} games) couldn't be fully made up without adding time to other nights.</p>{% endif %}
+{% endif %}

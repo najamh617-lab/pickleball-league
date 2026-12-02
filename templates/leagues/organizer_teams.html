@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block content %}
+{% include "_org_tabs.html" with tab="teams" %}
+{% if unpaired %}
+<div class="card">
+  <h3>Players without a team</h3>
+  {% for reg in unpaired %}
+    <div class="spread" style="padding:.35rem 0;border-top:1px solid var(--line)">
+      <span>{{ reg.player.display_name }} <small>· {{ reg.division.name }}{% if reg.status == "waitlisted" %} · waitlist{% endif %} · {{ reg.player.user.email }}</small></span>
+      <span class="row">
+        {% if reg.status == "waitlisted" %}<form method="post" action="{% url 'registration_action' league.slug reg.pk %}">{% csrf_token %}<input type="hidden" name="action" value="approve"><button class="small" type="submit">Approve</button></form>{% endif %}
+        <form method="post" action="{% url 'registration_action' league.slug reg.pk %}" onsubmit="return confirm('Remove this player from the league?')">{% csrf_token %}<input type="hidden" name="action" value="remove"><button class="small secondary" type="submit">Remove</button></form>
+      </span>
+    </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% for item in divisions %}
+<div class="card">
+  <h3>{{ item.division.name }} <small>({{ item.teams|length }} team{{ item.teams|length|pluralize }})</small></h3>
+  {% for team in item.teams %}
+    <div class="spread" style="padding:.35rem 0;border-top:1px solid var(--line)">
+      <span><strong>{{ team.name }}</strong> <small>{% for m in team.memberships.all %}{{ m.player.display_name }}{% if not forloop.last %}, {% endif %}{% empty %}no players{% endfor %}</small>
+      {% if team.size < league.team_size %}<span class="badge pending">needs player</span>{% endif %}</span>
+      <a class="btn small secondary" href="{% url 'organizer_team_edit' league.slug team.pk %}">Edit</a>
+    </div>
+  {% empty %}<p class="muted">No teams yet.</p>{% endfor %}
+</div>
+{% endfor %}
+
+<div class="card">
+  <h3>Add a team</h3>
+  <form method="post">{% csrf_token %}{{ form.as_div }}<button type="submit">Create team</button></form>
+</div>
+{% endblock %}

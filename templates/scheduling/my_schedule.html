@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block content %}
+<h1>My schedule</h1>
+{% for s in sections %}
+  <div class="card">
+    <div class="spread"><h3>{{ s.league.name }} · {{ s.team.name }}</h3><a href="{% url 'tonight' s.league.slug %}">Live board</a></div>
+    {% if not s.published %}<p class="muted">The organizer hasn't published the schedule yet.</p>{% endif %}
+    {% for game in s.games %}{% include "_game.html" %}{% endfor %}
+    {% for bye in s.byes %}<p class="muted">Bye on {{ bye.night.date|date:"D M j" }}</p>{% endfor %}
+  </div>
+{% empty %}<div class="card"><p>You're not on a team yet.</p></div>{% endfor %}
+{% endblock %}
