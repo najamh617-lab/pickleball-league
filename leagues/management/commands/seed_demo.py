@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
@@ -76,13 +77,17 @@ class Command(BaseCommand):
         elif League.objects.filter(slug=DEMO_SLUG).exists():
             raise CommandError("Demo league already exists. Run with --reset to recreate it.")
 
+        # Every demo account shares one password, so hash it once (each hash
+        # takes ~0.2s by design) and store the same hash on all 31 users.
+        password_hash = make_password(DEFAULT_PASSWORD)
+
         today = timezone.localdate(timezone=ZoneInfo(DEMO_TIMEZONE))
         start = options["start"] or (today - timedelta(days=7))
 
-        organizer = User.objects.create_user(
+        organizer = User.objects.create(
             username=f"{DEMO_USER_PREFIX}organizer",
             email="organizer@example.com",
-            password=DEFAULT_PASSWORD,
+            password=password_hash,
             first_name="Olivia",
             last_name="Organizer",
         )
@@ -110,10 +115,10 @@ class Command(BaseCommand):
 
         players = []
         for i, (first, last) in enumerate(zip(FIRST_NAMES, LAST_NAMES), start=1):
-            user = User.objects.create_user(
+            user = User.objects.create(
                 username=f"{DEMO_USER_PREFIX}player{i:02d}",
                 email=f"player{i:02d}@example.com",
-                password=DEFAULT_PASSWORD,
+                password=password_hash,
                 first_name=first,
                 last_name=last,
             )

@@ -12,6 +12,13 @@ from scheduling.models import Game, Night, Schedule, TimeSlot
 _ids = count(1)
 
 
+@pytest.fixture(autouse=True)
+def _fast_password_hashing(settings):
+    """The real hasher is deliberately slow (~0.2s per user); tests that load
+    the 31-user demo league would spend most of their time hashing."""
+    settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
+
 @pytest.fixture
 def make_user(db):
     def _make(**kwargs):

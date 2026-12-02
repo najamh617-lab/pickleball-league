@@ -17,6 +17,13 @@ Pipeline:
 4. `assign_courts`: inside each slot, give each game the court its two teams
    have used least so far, so nobody is stuck on one court.
 
+If steps 2–3 can't fit whole rounds into nights (typically few courts and
+big divisions: on 2 courts an 8-team round fills 2 slots, so two of them
+can't share a 3-slot night), `pack_season` places single games across the
+whole season instead. It keeps the same hard rules, still spreads each
+team's games over the nights, and only runs when the round-based plan
+fails, so it never changes a schedule that already fits.
+
 Everything raises `ScheduleError` with a human-readable reason instead of
 silently dropping games.
 """
@@ -25,7 +32,7 @@ from __future__ import annotations
 
 import math
 import random
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Hashable, Iterable, Sequence
 
@@ -442,11 +449,98 @@ def generate_schedule(
         div: round_robin(div, teams, params.matchups_per_pair, seed=params.seed)
         for div, teams in divisions.items()
     }
+    if params.nights >= 1 and params.slots_per_night >= 1 and params.court_ids:
+        problem = capacity_problem({div: len(teams) for div, teams in divisions.items()}, params)
+        if problem:
+            raise ScheduleError(problem)
+    try:
+        slotted = _slot_by_rounds(division_rounds, params, random.Random(params.seed))
+    except ScheduleError as round_error:
+        if params.nights < 1 or params.slots_per_night < 1 or not params.court_ids:
+            raise
+        slotted = pack_season(division_rounds, params, random.Random(params.seed))
+        if slotted is None:
+            raise ScheduleError(
+                "Not enough room: the games don't fit into the available nights, courts and "
+                "time slots without a team playing twice at once."
+            ) from round_error
+
+    # A bye belongs to the night its round starts on.
+    round_night: dict[tuple[DivisionId, int, int], int] = {}
+    for pairing, night, _slot in slotted:
+        key = (pairing.division_id, pairing.cycle, pairing.round_number)
+        round_night[key] = min(night, round_night.get(key, night))
+    byes = [
+        ScheduledBye(div, rnd.bye, rnd.cycle, rnd.round_number, round_night[(div, rnd.cycle, rnd.round_number)])
+        for div, rounds in division_rounds.items()
+        for rnd in rounds
+        if rnd.bye is not None
+    ]
+
+    by_slot: dict[tuple[int, int], list[Pairing]] = defaultdict(list)
+    for pairing, night, slot in slotted:
+        by_slot[(night, slot)].append(pairing)
+    usage: dict[tuple[TeamId, CourtId], int] = defaultdict(int)
+    games: list[ScheduledGame] = []
+    for rotation, (night, slot) in enumerate(sorted(by_slot)):
+        for pairing, court in assign_courts(by_slot[(night, slot)], params.court_ids, usage, rotation):
+            games.append(
+                ScheduledGame(
+                    division_id=pairing.division_id,
+                    cycle=pairing.cycle,
+                    round_number=pairing.round_number,
+                    team_a=pairing.team_a,
+                    team_b=pairing.team_b,
+                    night_index=night,
+                    slot_index=slot,
+                    court_id=court,
+                )
+            )
+
+    per_night = Counter(night for _pairing, night, _slot in slotted)
+    games.sort(key=lambda g: (g.night_index, g.slot_index, params.court_ids.index(g.court_id)))
+    return ScheduleResult(
+        games=games, byes=byes, games_per_night=[per_night[n] for n in range(params.nights)]
+    )
+
+
+def capacity_problem(team_counts: dict[DivisionId, int], params: ScheduleParams) -> str | None:
+    """A reason the games can't possibly fit, from arithmetic alone, or None.
+
+    Every check is a necessary condition, so a None here doesn't promise a
+    schedule, but a message is always right. It lets hopeless settings fail
+    instantly instead of after a full search (the feasibility fix search
+    tries many of them).
+    """
+    r = params.matchups_per_pair
+    total_slots = params.nights * params.slots_per_night
+    total = sum(games_needed(n, r) for n in team_counts.values())
+    if total > params.nightly_capacity * params.nights:
+        return (
+            f"Not enough room: the league needs {total} games but the time frame only "
+            f"has {params.nightly_capacity * params.nights} game spots."
+        )
+    # Messages name divisions by size: callers may key them by database id.
+    for n in sorted(set(team_counts.values()), reverse=True):
+        if r * (n - 1) > total_slots:
+            return (
+                f"Not enough room: each team in the {n}-team division must play "
+                f"{r * (n - 1)} games, but the league only has {total_slots} time slots."
+            )
+        if games_needed(n, r) > (n // 2) * total_slots:
+            return (
+                f"Not enough room: the {n}-team division needs {games_needed(n, r)} games, but "
+                f"only {n // 2} can be played at once, so {total_slots} time slots aren't enough."
+            )
+    return None
+
+
+def _slot_by_rounds(division_rounds, params, rng) -> list[tuple[Pairing, int, int]]:
+    """Preferred plan: whole rounds per night, then slots within each night."""
     allocation = allocate_rounds(division_rounds, params)
 
     # Group games by night, remembering each round's position within the night.
     per_night: list[list[_NightGame]] = [[] for _ in range(params.nights)]
-    byes: list[ScheduledBye] = []
     for div, rounds in division_rounds.items():
         nights = allocation[div]
         tonight_counts: dict[int, int] = defaultdict(int)
@@ -459,14 +553,8 @@ def generate_schedule(
             tail = tonight_counts[night] - seq - 1
             for pairing in rnd.pairings:
                 per_night[night].append(_NightGame(pairing, seq, tail))
-            if rnd.bye is not None:
-                byes.append(ScheduledBye(div, rnd.bye, rnd.cycle, rnd.round_number, night))
 
-    rng = random.Random(params.seed)
-    usage: dict[tuple[TeamId, CourtId], int] = defaultdict(int)
-    games: list[ScheduledGame] = []
-    games_per_night: list[int] = []
-    rotation = 0
+    slotted: list[tuple[Pairing, int, int]] = []
     for night, night_games in enumerate(per_night):
         night_games.sort(key=lambda g: (str(g.pairing.division_id), g.seq, str(g.pairing.team_a)))
         packed = pack_night(night_games, params.slots_per_night, len(params.court_ids), rng)
@@ -476,28 +564,93 @@ def generate_schedule(
                 f"{params.slots_per_night} time slots on {len(params.court_ids)} courts without "
                 "a team playing twice at once."
             )
-        by_slot: dict[int, list[Pairing]] = defaultdict(list)
-        for pairing, slot in packed:
-            by_slot[slot].append(pairing)
-        for slot in sorted(by_slot):
-            for pairing, court in assign_courts(by_slot[slot], params.court_ids, usage, rotation):
-                games.append(
-                    ScheduledGame(
-                        division_id=pairing.division_id,
-                        cycle=pairing.cycle,
-                        round_number=pairing.round_number,
-                        team_a=pairing.team_a,
-                        team_b=pairing.team_b,
-                        night_index=night,
-                        slot_index=slot,
-                        court_id=court,
-                    )
-                )
-            rotation += 1
-        games_per_night.append(len(night_games))
+        slotted.extend((pairing, night, slot) for pairing, slot in packed)
+    return slotted
 
-    games.sort(key=lambda g: (g.night_index, g.slot_index, params.court_ids.index(g.court_id)))
-    return ScheduleResult(games=games, byes=byes, games_per_night=games_per_night)
+
+# --------------------------------------------------------------------------
+# Fallback: single games across the season
+# --------------------------------------------------------------------------
+
+
+def pack_season(
+    division_rounds: dict[DivisionId, list[Round]],
+    params: ScheduleParams,
+    rng: random.Random,
+    attempts: int = PACK_ATTEMPTS,
+) -> list[tuple[Pairing, int, int]] | None:
+    """(pairing, night, slot) for every game, or None if no attempt fit.
+
+    Used only when whole rounds don't fit into nights. Games are placed slot
+    by slot through the season. Hard rules are the same as the round plan:
+    no team twice in a slot, one game per court, the nightly cap, and a
+    pair's rematch never before their previous meeting. The first half of
+    the attempts also hold each night and each team to its fair share of
+    what's left, so games spread over the season instead of piling up early.
+    """
+    games: list[tuple[float, Pairing]] = []
+    for rounds in division_rounds.values():
+        for position, rnd in enumerate(rounds):
+            games.extend((position / len(rounds), pairing) for pairing in rnd.pairings)
+    for attempt in range(attempts):
+        placed = _try_season(games, params, rng if attempt else None, balance=attempt < attempts // 2)
+        if placed is not None:
+            return placed
+    return None
+
+
+def _try_season(games, params, rng, balance):
+    remaining = list(games)
+    if rng is not None:
+        rng.shuffle(remaining)
+    left: Counter = Counter()
+    for _position, pairing in remaining:
+        left[pairing.team_a] += 1
+        left[pairing.team_b] += 1
+    met: Counter = Counter()  # meetings placed so far, per pair
+    courts = len(params.court_ids)
+    placed: list[tuple[Pairing, int, int]] = []
+
+    for night in range(params.nights):
+        nights_left = params.nights - night
+        cap = params.nightly_capacity
+        share: dict[TeamId, int] = {}
+        if balance:
+            cap = min(cap, math.ceil(len(remaining) / nights_left))
+            share = {team: math.ceil(count / nights_left) for team, count in left.items()}
+        tonight: Counter = Counter()
+        load = 0
+        for slot in range(params.slots_per_night):
+            if not remaining or load >= cap:
+                break
+            # Teams with the most games left go first (they're the bottleneck),
+            # then earlier rounds, which keeps rematches spread out.
+            remaining.sort(key=lambda g: (-max(left[g[1].team_a], left[g[1].team_b]), g[0]))
+            busy: set[TeamId] = set()
+            chosen = []
+            for game in remaining:
+                if len(chosen) == courts or load + len(chosen) >= cap:
+                    break
+                pairing = game[1]
+                a, b = pairing.team_a, pairing.team_b
+                if a in busy or b in busy:
+                    continue
+                if met[frozenset((a, b))] != pairing.cycle - 1:
+                    continue  # the previous meeting of this pair isn't placed yet
+                if balance and (tonight[a] >= share[a] or tonight[b] >= share[b]):
+                    continue
+                chosen.append(game)
+                busy.update((a, b))
+            for game in chosen:
+                pairing = game[1]
+                remaining.remove(game)
+                for team in (pairing.team_a, pairing.team_b):
+                    left[team] -= 1
+                    tonight[team] += 1
+                met[frozenset((pairing.team_a, pairing.team_b))] += 1
+                placed.append((pairing, night, slot))
+            load += len(chosen)
+    return None if remaining else placed
 
 
 # --------------------------------------------------------------------------

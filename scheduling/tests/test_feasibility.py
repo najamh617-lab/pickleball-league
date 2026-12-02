@@ -82,3 +82,17 @@ def test_rainout_warning_when_no_spare_room():
     assert report.feasible
     assert report.spare_capacity == 0
     assert not report.rainout_covered
+
+
+def test_twelve_teams_four_courts_five_weeks_is_feasible():
+    # 66 games in 80 spots. Whole rounds alone need 6 nights; splitting rounds fits 5.
+    report = check_feasibility({"3.5": 12}, params(nights=5, slots_per_night=4))
+    assert report.feasible
+    assert report.fixes == []
+
+
+def test_one_night_short_suggests_exactly_one_more_night():
+    report = check_feasibility({"3.5": 12}, params(nights=4, slots_per_night=4))
+    assert not report.feasible
+    nights = [f for f in report.fixes if f.kind == "nights"]
+    assert nights and nights[0].suggested == 5
