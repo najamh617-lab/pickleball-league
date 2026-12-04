@@ -130,6 +130,8 @@ class OrganizerScheduleView(OrganizerRequiredMixin, TemplateView):
             showing=showing,
             grids=night_grids(showing) if showing else [],
             locked=services.schedule_has_results(published),
+            draft_changes=services.schedule_changes(draft) if draft else [],
+            published_changes=services.schedule_changes(published) if published and not draft else [],
             incomplete_teams=[t for t in Team.objects.filter(league=league) if t.memberships.count() < league.team_size],
         )
         return context

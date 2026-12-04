@@ -1,3 +1,3 @@
 {% if league %}{% include "_org_tabs.html" with tab="setup" %}{% else %}<h1>New league</h1>{% endif %}
 <ol class="steps">{% for key, label in steps %}<li class="{% if key == step %}active{% endif %}">{% if league %}<a href="{% url 'setup_'|add:key league.slug %}">{{ forloop.counter }}. {{ label }}</a>{% else %}<span>{{ forloop.counter }}. {{ label }}</span>{% endif %}</li>{% endfor %}</ol>
-{% if locked %}<p class="callout warn">The schedule is published, so dates, courts and match format are locked. Ranking rules and forfeit scores can still change.</p>{% endif %}
+{% if locked %}<p class="callout warn">The schedule is published, so dates, time zone, courts and match format are locked. Ranking rules and forfeit scores can still change.</p>{% endif %}

@@ -18,11 +18,17 @@
     <div class="spread"><strong>Draft v{{ draft.version }}</strong>
       <div class="row">
         <form method="post">{% csrf_token %}<input type="hidden" name="action" value="discard"><button class="secondary small" type="submit">Discard</button></form>
-        <form method="post" onsubmit="return confirm('Publish this schedule? Players will see it right away.')">{% csrf_token %}<input type="hidden" name="action" value="publish"><input type="hidden" name="schedule" value="{{ draft.pk }}"><button class="small" type="submit">Publish</button></form>
+        <form method="post" onsubmit="return confirm('Publish this schedule? Players will see it right away.')">{% csrf_token %}<input type="hidden" name="action" value="publish"><input type="hidden" name="schedule" value="{{ draft.pk }}"><button class="small" type="submit" {% if draft_changes %}disabled{% endif %}>Publish</button></form>
       </div>
     </div>
-    <p style="margin:.5rem 0 0">Tap any game to move it or swap it with another game.</p>
+    {% if draft_changes %}
+      <p class="callout warn" style="margin:.5rem 0 0">This draft was built before the {{ draft_changes|join:", " }} changed, so it can't be published. Use <strong>Regenerate schedule</strong> above.</p>
+    {% else %}
+      <p style="margin:.5rem 0 0">Tap any game to move it or swap it with another game.</p>
+    {% endif %}
   </div>
+{% elif published and published_changes %}
+  <div class="card callout warn">The published schedule was built before the {{ published_changes|join:", " }} changed.{% if locked %} Games already have scores, so open individual games to move or swap them.{% else %} Regenerate it, check the new draft, then publish it to replace this one.{% endif %}</div>
 {% elif published %}
   <div class="card callout good">Published {{ published.published_at|date:"M j, g:i A" }}. Tap a game to enter a score, record a forfeit, cancel it or move it.</div>
 {% endif %}

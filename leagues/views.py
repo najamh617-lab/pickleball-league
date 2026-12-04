@@ -14,6 +14,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.decorators import method_decorator
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.decorators.http import require_POST
 from django.views.generic import FormView, ListView, TemplateView
@@ -259,7 +260,9 @@ class SetupBasicsView(SetupStepMixin, FormView):
     def get_form(self, form_class=None):
         form = super().get_form(form_class)
         if self.locked:
-            for name in ("start_date", "num_weeks", "play_weekdays", "team_size"):
+            # Time zone too: slot times are stored as instants, so changing
+            # it would silently shift every published game time.
+            for name in ("start_date", "num_weeks", "play_weekdays", "team_size", "timezone"):
                 form.fields[name].disabled = True
         return form
 
@@ -372,7 +375,12 @@ def apply_fix_view(request, slug):
             messages.error(request, f"Couldn't apply that: {exc}")
         except ValidationError as exc:
             messages.error(request, "Couldn't apply that: " + " ".join(exc.messages))
-    return redirect(request.POST.get("next") or reverse("setup_review", kwargs={"slug": slug}))
+    next_url = request.POST.get("next")
+    if not next_url or not url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        next_url = reverse("setup_review", kwargs={"slug": slug})
+    return redirect(next_url)
 
 
 @login_required

@@ -351,3 +351,48 @@ def test_times_render_in_league_time_zone(client, demo, player_client):
     assert "6:00 PM" in board and "12:00 AM" not in board
     me = player_client.get(reverse("my_schedule")).content.decode()
     assert " PM" in me and "12:00 AM" not in me and "12:30 AM" not in me
+
+
+def test_time_zone_locked_after_publish(organizer_client, demo):
+    organizer_client.post(reverse("setup_basics", args=[demo.slug]), {
+        "name": demo.name, "start_date": demo.start_date.isoformat(), "num_weeks": demo.num_weeks,
+        "play_weekdays": demo.play_weekdays, "team_size": demo.team_size, "timezone": "America/New_York",
+    })
+    demo.refresh_from_db()
+    assert demo.timezone == "America/Chicago"
+
+
+def test_fix_redirect_stays_on_site(client, db, settings):
+    settings.DEBUG = True
+    call_command("seed_demo", start=date(2027, 1, 5), no_schedule=True)
+    league = League.objects.get(slug="demo-league")
+    client.login(username="demo_organizer", password=PASSWORD)
+    url = reverse("apply_fix", args=[league.slug])
+
+    response = client.post(url, {"kind": "courts", "value": 5, "next": "https://evil.example/phish"})
+    assert response.url == reverse("setup_review", args=[league.slug])
+
+    response = client.post(url, {"kind": "courts", "value": 5, "next": "/organize/"})
+    assert response.url == "/organize/"
+
+
+def test_stale_draft_warning_and_disabled_publish(client, db, settings):
+    from scheduling import services as scheduling_services
+
+    settings.DEBUG = True
+    call_command("seed_demo", start=date(2027, 1, 5), no_schedule=True)
+    league = League.objects.get(slug="demo-league")
+    draft = scheduling_services.generate_schedule(league, seed=1)
+    scheduling_services.set_court_count(league, 3)
+    client.login(username="demo_organizer", password=PASSWORD)
+
+    page = client.get(reverse("organizer_schedule", args=[league.slug])).content.decode()
+    assert "built before the courts changed" in page
+    assert 'type="submit" disabled>Publish' in page
+
+    response = client.post(
+        reverse("organizer_schedule", args=[league.slug]), {"action": "publish", "schedule": draft.pk}, follow=True
+    )
+    assert "Regenerate it, then publish" in response.content.decode()
+    draft.refresh_from_db()
+    assert draft.status == Schedule.Status.DRAFT

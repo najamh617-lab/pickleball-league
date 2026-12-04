@@ -206,3 +206,64 @@ def test_rainout_of_last_night_cannot_be_made_up(demo):
     last = schedule.nights.order_by("date").last()
     with pytest.raises(services.SchedulingError, match="can't be made up"):
         services.cancel_night(last)
+
+
+# --- Stale drafts: a draft must match the league when it's published ------
+
+
+def _publish_after(demo, change):
+    draft = services.generate_schedule(demo, seed=1)
+    change(demo)
+    demo.refresh_from_db()
+    draft.refresh_from_db()
+    return draft
+
+
+@pytest.mark.parametrize(
+    ("change", "label"),
+    [
+        (lambda lg: services.set_court_count(lg, 3), "courts"),
+        (lambda lg: League.objects.filter(pk=lg.pk).update(end_time=time(20, 0)), "game times"),
+        (lambda lg: League.objects.filter(pk=lg.pk).update(timezone="America/New_York"), "game times"),
+        (lambda lg: League.objects.filter(pk=lg.pk).update(num_weeks=5), "play dates"),
+        (lambda lg: League.objects.filter(pk=lg.pk).update(matchups_per_pair=2), "times each pair plays"),
+        (lambda lg: League.objects.filter(pk=lg.pk).update(max_games_per_night=10), "games per night"),
+        (lambda lg: Team.objects.create(division=lg.divisions.first(), name="Late Entry"), "teams"),
+    ],
+)
+def test_stale_draft_cannot_be_published(demo, change, label):
+    draft = _publish_after(demo, change)
+    assert label in services.schedule_changes(draft)
+    with pytest.raises(services.SchedulingError, match="Regenerate"):
+        services.publish_schedule(draft)
+    draft.refresh_from_db()
+    assert draft.status == Schedule.Status.DRAFT
+
+
+def test_fresh_draft_has_no_changes_and_publishes(demo):
+    draft = services.generate_schedule(demo, seed=1)
+    assert services.schedule_changes(draft) == []
+    services.publish_schedule(draft)
+
+
+def test_manual_swaps_do_not_make_a_draft_stale(demo):
+    draft = services.generate_schedule(demo, seed=1)
+    games = list(draft.games.order_by("slot__night__date", "slot__index", "id"))
+    for first in games:
+        for other in games:
+            if other.slot_id == first.slot_id:
+                continue
+            try:
+                services.swap_games(first, other)
+            except services.SchedulingError:
+                continue  # that pair would double-book a team; try the next
+            assert services.schedule_changes(draft) == []
+            return
+    pytest.fail("no legal swap found in the demo draft")
+
+
+def test_regenerating_clears_the_warning(demo):
+    _publish_after(demo, lambda lg: services.set_court_count(lg, 3))
+    fresh = services.generate_schedule(demo, seed=2)
+    assert services.schedule_changes(fresh) == []
+    assert not fresh.games.exclude(court__is_active=True).exists()

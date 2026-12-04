@@ -44,6 +44,49 @@ def league_params(league: League, seed: int = 0) -> engine.ScheduleParams:
     )
 
 
+# Everything that shapes a generated schedule, with the words organizers see
+# when it changes. Stored on each schedule so a draft built from old settings
+# can't be published by accident.
+SCHEDULE_INPUT_LABELS = {
+    "dates": "play dates",
+    "game_times": "game times",
+    "courts": "courts",
+    "matchups_per_pair": "times each pair plays",
+    "max_games_per_night": "games per night",
+    "teams": "teams",
+}
+
+
+def schedule_inputs(league: League) -> dict:
+    """JSON-safe snapshot of the settings and teams a schedule is built from."""
+    times = calendar.slot_start_times(
+        league.start_time, league.slots_per_night, league.slot_minutes, league.changeover_minutes
+    )
+    return {
+        "dates": [d.isoformat() for d in league.play_dates()],
+        "game_times": [league.timezone, *(t.isoformat() for t in times)],
+        "courts": [c.id for c in active_courts(league)],
+        "matchups_per_pair": league.matchups_per_pair,
+        "max_games_per_night": league.max_games_per_night,
+        "teams": {
+            str(division.id): sorted(division.teams.values_list("id", flat=True))
+            for division in league.divisions.order_by("id")
+        },
+    }
+
+
+def schedule_changes(schedule: Schedule) -> list[str]:
+    """What changed in the league since this schedule was built (empty = current).
+
+    Manual swaps and moves don't count: they edit the schedule, not its inputs.
+    """
+    built_from = (schedule.params_snapshot or {}).get("inputs")
+    if built_from is None:  # built before inputs were recorded
+        return ["league settings"]
+    current = schedule_inputs(schedule.league)
+    return [label for key, label in SCHEDULE_INPUT_LABELS.items() if built_from.get(key) != current[key]]
+
+
 def team_counts(league: League, actual: bool) -> dict[str, int]:
     divisions = league.divisions.all()
     if actual:
@@ -216,6 +259,7 @@ def generate_schedule(league: League, seed: int | None = None) -> Schedule:
             "matchups_per_pair": params.matchups_per_pair,
             "max_games_per_night": params.max_games_per_night,
             "team_counts": {d.name: len(division_teams[d.id]) for d in divisions},
+            "inputs": schedule_inputs(league),
         },
     )
 
@@ -265,6 +309,12 @@ def publish_schedule(schedule: Schedule) -> Schedule:
     schedule = Schedule.objects.select_for_update().get(pk=schedule.pk)
     if schedule.status != Schedule.Status.DRAFT:
         raise SchedulingError("Only a draft schedule can be published.")
+    changed = schedule_changes(schedule)
+    if changed:
+        raise SchedulingError(
+            f"This draft was built before the {', '.join(changed)} changed. "
+            "Regenerate it, then publish."
+        )
     league = schedule.league
     current = published_schedule(league)
     if current and schedule_has_results(current):
