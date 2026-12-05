@@ -95,6 +95,37 @@ gunicorn config.wsgi
 Static files are served by WhiteNoise. Password-reset emails print to the console
 until SMTP settings are provided.
 
+## Product decisions
+
+The client wasn't available, so these were decided on common sense
+(December 2026). Each one matches how the app works today. Revisit 1 and 2
+first if the client disagrees: changing them means real rework.
+
+1. **Fixed teams for the season.** Not rotating partners, which would need a
+   different scheduler and individual rankings.
+2. **One game per match**, not best of 3. One 30-minute slot, one score.
+3. **"Games per night" is an optional cap on the total**, not a per-team
+   number. The scheduler already spreads games evenly across teams.
+4. **Divisions share all courts in every time slot**, so no court sits empty
+   when divisions differ in size.
+5. **Ranking: win %, then total points scored**, as the client asked.
+   Organizers can switch to point differential or head-to-head in setup.
+6. **Unconfirmed scores stay "pending"** until the other team confirms or the
+   organizer settles them. There's no auto-confirm; the organizer dashboard
+   lists every pending score.
+7. **Rained-out games move to open spots on later nights.** The organizer can
+   cancel individual games that can't be made up.
+8. **Substitutes are allowed informally** and the game counts for the team.
+   Subs aren't tracked; a no-show is recorded as a forfeit.
+9. **Sign-ups are approved automatically.** A division can have a team limit,
+   with a waitlist beyond it.
+10. **Games to 11, win by 2** by default. Organizers can change the target.
+11. **The public sees team names and players' chosen display names.** Email
+    and phone are visible only to organizers.
+12. **Players can't report a score before the game starts.** Organizers can
+    still enter early results.
+13. **No playoffs or reminders in this version** (see below).
+
 ## Not included
 
 Court booking and payments (out of scope by request), push/SMS notifications,
