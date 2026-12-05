@@ -80,6 +80,13 @@ DATABASES = {
         conn_max_age=600,
     )
 }
+if not DATABASES["default"].get("NAME"):
+    raise ImproperlyConfigured(
+        "DATABASE_URL has no database name. Paste the full Internal Database URL from your "
+        "host's PostgreSQL page; it ends in /<database name>."
+    )
+if not DEBUG and DATABASES["default"]["ENGINE"].endswith("sqlite3"):
+    raise ImproperlyConfigured("DATABASE_URL must be set to a PostgreSQL database when DJANGO_DEBUG=0.")
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
