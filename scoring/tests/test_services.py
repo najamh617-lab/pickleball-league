@@ -154,3 +154,29 @@ def test_reports_awaiting_lists_only_other_teams_reports(game):
     services.submit_score(game, member(game.team_a), 11, 6)
     assert services.reports_awaiting(member(game.team_a)) == []
     assert len(services.reports_awaiting(member(game.team_b))) == 1
+
+
+def test_reset_settles_an_old_dispute(game, organizer):
+    """A reset game starts clean; it must not stay on the organizer's dispute list."""
+    report = services.submit_score(game, member(game.team_a), 11, 6)
+    services.dispute_score(report, member(game.team_b), "We won")
+    services.override_score(game, organizer, 11, 6)
+    services.reset_game(game, organizer)
+    assert list(services.disputed_games(game.schedule.league)) == []
+    report.refresh_from_db()
+    assert report.note == "We won"  # history is kept
+    assert report.responded_by == member(game.team_b)
+
+
+def test_cannot_confirm_a_score_from_a_replaced_schedule(game):
+    report = services.submit_score(game, member(game.team_a), 11, 6)
+    Schedule.objects.filter(pk=game.schedule_id).update(status=Schedule.Status.SUPERSEDED)
+    with pytest.raises(services.ScoringError, match="published"):
+        services.confirm_score(report, member(game.team_b))
+
+
+def test_organizer_sees_scores_waiting_for_confirmation(game):
+    report = services.submit_score(game, member(game.team_a), 11, 6)
+    assert list(services.unconfirmed_reports(game.schedule.league)) == [report]
+    services.confirm_score(report, member(game.team_b))
+    assert list(services.unconfirmed_reports(game.schedule.league)) == []

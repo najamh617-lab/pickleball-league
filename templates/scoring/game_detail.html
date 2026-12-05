@@ -26,7 +26,7 @@
 
 {% if can_submit %}
 <div class="card">
-  <h3>{% if pending %}Report a different score{% else %}Report the final score{% endif %}</h3>
+  <h3>{% if own_pending %}Correct the score you sent{% elif pending %}Report a different score{% else %}Report the final score{% endif %}</h3>
   <form method="post" action="{% url 'submit_score' game.pk %}">{% csrf_token %}
     <div class="score-inputs">
       <div>{{ score_form.score_a.label_tag }}{{ score_form.score_a }}</div>
@@ -36,7 +36,5 @@
     <button class="block" type="submit">Send score</button>
   </form>
 </div>
-{% elif my_team and pending and pending.submitting_team_id == my_team.pk %}
-<div class="card"><p class="muted">You reported {{ pending.score_a }}–{{ pending.score_b }}. Waiting for the other team.</p></div>
 {% endif %}
 {% endblock %}

@@ -112,9 +112,22 @@ def submit_score(game: Game, user, score_a: int, score_b: int) -> ScoreReport:
     )
 
 
+def _lock_report(report: ScoreReport) -> ScoreReport:
+    """Lock the game, then read the report.
+
+    Every scoring action locks the game first, so a confirmation and an
+    organizer's change can't overwrite each other or deadlock.
+    """
+    game = Game.objects.select_for_update().select_related("schedule__league").get(pk=report.game_id)
+    _check_playable(game)
+    report = ScoreReport.objects.get(pk=report.pk)
+    report.game = game
+    return report
+
+
 @transaction.atomic
 def confirm_score(report: ScoreReport, user) -> Game:
-    report = ScoreReport.objects.select_for_update().select_related("game__schedule__league").get(pk=report.pk)
+    report = _lock_report(report)
     game = report.game
     if report.status != ScoreReport.Status.PENDING:
         raise ScoringError("This score is no longer waiting for confirmation.")
@@ -132,7 +145,7 @@ def confirm_score(report: ScoreReport, user) -> Game:
 
 @transaction.atomic
 def dispute_score(report: ScoreReport, user, note: str = "") -> ScoreReport:
-    report = ScoreReport.objects.select_for_update().select_related("game").get(pk=report.pk)
+    report = _lock_report(report)
     if report.status != ScoreReport.Status.PENDING:
         raise ScoringError("This score is no longer waiting for confirmation.")
     team = user_team_in_game(user, report.game)
@@ -221,6 +234,9 @@ def reset_game(game: Game, user) -> Game:
     game = Game.objects.select_for_update().select_related("schedule__league").get(pk=game.pk)
     _require_organizer(game, user)
     _close_pending(game, user)
+    # Settle old disputes too, or the game would return to the dispute list.
+    # Who disputed it, and why, stays on the report.
+    game.score_reports.filter(status=ScoreReport.Status.DISPUTED).update(status=ScoreReport.Status.OVERRIDDEN)
     game.status = Game.Status.SCHEDULED
     game.score_a = game.score_b = None
     game.winner = None
@@ -261,6 +277,19 @@ def reports_awaiting(user) -> list[ScoreReport]:
         .filter(Q(game__team_a_id__in=team_ids) | Q(game__team_b_id__in=team_ids))
         .exclude(submitting_team_id__in=team_ids)
         .select_related("game__team_a", "game__team_b", "game__slot__night", "game__court", "game__schedule__league")
+    )
+
+
+def unconfirmed_reports(league: League):
+    """Reported scores the other team hasn't answered, oldest first."""
+    return (
+        ScoreReport.objects.filter(
+            game__schedule__league=league,
+            game__schedule__status=Schedule.Status.PUBLISHED,
+            status=ScoreReport.Status.PENDING,
+        )
+        .select_related("game__team_a", "game__team_b", "game__slot__night")
+        .order_by("created_at")
     )
 
 

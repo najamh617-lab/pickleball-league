@@ -13,6 +13,7 @@ from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
@@ -93,32 +94,28 @@ class MeView(LoginRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         player = self.request.user.player
+        now = timezone.now()
         memberships = TeamMembership.objects.filter(player=player).select_related("team__division__league")
         entries = []
         for m in memberships:
             league = m.team.league
             schedule = published_for(league)
             games = team_games(schedule, [m.team_id]) if schedule else []
-            upcoming = [g for g in games if g.status == g.Status.SCHEDULED and g.slot.night.status == "scheduled"]
+            unplayed = [g for g in games if g.status == g.Status.SCHEDULED and g.slot.night.status == "scheduled"]
             entries.append(
                 {
                     "league": league,
                     "team": m.team,
                     "teammates": [x.player for x in m.team.memberships.select_related("player") if x.player_id != player.id],
                     "needs_partner": m.team.memberships.count() < league.team_size,
-                    "upcoming": upcoming[:3],
+                    "needs_score": [g for g in unplayed if g.slot.starts_at <= now and not g.pending],
+                    "upcoming": [g for g in unplayed if g.slot.starts_at > now][:3],
                     "byes": schedule.byes.filter(team=m.team).select_related("night") if schedule else [],
                 }
             )
-        solo = (
-            Registration.objects.filter(player=player, looking_for_partner=True)
-            .exclude(status=Registration.Status.WITHDRAWN)
-            .select_related("league", "division")
-        )
         context.update(
             entries=entries,
-            solo_registrations=[r for r in solo if not services.player_team(player, r.league)],
-            waitlisted=Registration.objects.filter(player=player, status=Registration.Status.WAITLISTED).select_related("league", "division"),
+            without_team=services.registrations_without_team(player),
             awaiting=reports_awaiting(self.request.user),
             organizing=League.objects.filter(Q(owner=self.request.user) | Q(co_organizers=self.request.user)).distinct(),
         )
@@ -429,7 +426,7 @@ class OrganizerDashboardView(OrganizerRequiredMixin, TemplateView):
     template_name = "leagues/organizer_dashboard.html"
 
     def get_context_data(self, **kwargs):
-        from scoring.services import disputed_games
+        from scoring.services import disputed_games, unconfirmed_reports
 
         context = super().get_context_data(**kwargs)
         league = self.league
@@ -442,6 +439,7 @@ class OrganizerDashboardView(OrganizerRequiredMixin, TemplateView):
             published=scheduling_services.published_schedule(league),
             draft=scheduling_services.latest_draft(league),
             disputes=disputed_games(league),
+            unconfirmed=unconfirmed_reports(league),
             courts=league.courts.filter(is_active=True).count(),
             public_url=self.request.build_absolute_uri(reverse("league_detail", kwargs={"slug": league.slug})),
         )
@@ -529,15 +527,13 @@ class RegistrationActionView(OrganizerRequiredMixin, View):
     def post(self, request, slug, registration_id):
         registration = get_object_or_404(Registration, pk=registration_id, league=self.league)
         action = request.POST.get("action")
-        if action == "approve":
-            registration.status = Registration.Status.APPROVED
-            registration.looking_for_partner = True
-            registration.save()
-            messages.success(request, f"{registration.player} approved. Add them to a team below.")
-        elif action == "remove":
-            try:
+        try:
+            if action == "approve":
+                services.approve_waitlisted(registration)
+                messages.success(request, f"{registration.player} approved. Add them to a team below.")
+            elif action == "remove":
                 services.withdraw(registration.player, self.league)
                 messages.success(request, f"Removed {registration.player}.")
-            except services.RegistrationError as exc:
-                messages.error(request, str(exc))
+        except services.RegistrationError as exc:
+            messages.error(request, str(exc))
         return redirect("organizer_teams", slug=slug)

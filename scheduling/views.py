@@ -180,13 +180,15 @@ class OrganizerGameView(OrganizerRequiredMixin, TemplateView):
                 .order_by("slot__night__date", "slot__index", "court__order")
             )
             open_cells = services.open_cells(game.schedule)
+        # Start from the reported score, so settling it is one tap.
+        result = game if game.score_a is not None else scoring_services.pending_report(game) or game
         context.update(
             game=game,
             editable=editable,
             swap_options=swap_options,
             open_cells=open_cells,
             reports=game.score_reports.select_related("submitted_by", "submitting_team"),
-            score_form=ScoreForm(game=game, initial={"score_a": game.score_a, "score_b": game.score_b}),
+            score_form=ScoreForm(game=game, initial={"score_a": result.score_a, "score_b": result.score_b}),
             published=game.schedule.status == Schedule.Status.PUBLISHED,
         )
         return context

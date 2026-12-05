@@ -47,11 +47,12 @@ def unique_slug(name: str) -> str:
     return slug
 
 
+def league_takes_registrations(league: League) -> bool:
+    return league.status in (League.Status.REGISTRATION, League.Status.SCHEDULING)
+
+
 def registration_is_open(division: Division) -> bool:
-    return division.registration_open and division.league.status in (
-        League.Status.REGISTRATION,
-        League.Status.SCHEDULING,
-    )
+    return division.registration_open and league_takes_registrations(division.league)
 
 
 def active_registration(player: Player, league: League) -> Registration | None:
@@ -77,7 +78,8 @@ def _ensure_registration(player: Player, division: Division, looking_for_partner
     if existing:
         if existing.division_id != division.id:
             raise RegistrationError(
-                f"You're already registered in {existing.division.name} for this league."
+                f"You're already registered in {existing.division.name} for this league. "
+                "Withdraw on your My games page first to switch divisions."
             )
         existing.looking_for_partner = looking_for_partner
         if existing.status != Registration.Status.APPROVED and not looking_for_partner:
@@ -102,6 +104,8 @@ def register_with_new_team(player: Player, division: Division, team_name: str) -
 
     Returns None when the division is full: the player is waitlisted instead.
     """
+    # Lock the division so two sign-ups can't both take the last team spot.
+    division = Division.objects.select_for_update().get(pk=division.pk)
     if not registration_is_open(division):
         raise RegistrationError("Registration is closed for this division.")
     if player_team(player, division.league):
@@ -138,7 +142,9 @@ def join_team(player: Player, team: Team) -> Team:
     team = Team.objects.select_for_update().select_related("division__league").get(pk=team.pk)
     division = team.division
     league = division.league
-    if not registration_is_open(division) and league.status != League.Status.ACTIVE:
+    # Closing registration stops new teams, but an invited partner can still
+    # fill an existing one until the season is over.
+    if not league_takes_registrations(league) and league.status != League.Status.ACTIVE:
         raise RegistrationError("This league isn't taking players right now.")
     current = player_team(player, league)
     if current:
@@ -150,6 +156,27 @@ def join_team(player: Player, team: Team) -> Team:
     _ensure_registration(player, division, looking_for_partner=False)
     TeamMembership.objects.create(team=team, player=player)
     return team
+
+
+def approve_waitlisted(registration: Registration) -> None:
+    """Take a player off the waitlist so the organizer can put them on a team."""
+    if registration.status != Registration.Status.WAITLISTED:
+        raise RegistrationError(f"{registration.player} isn't on the waitlist.")
+    registration.status = Registration.Status.APPROVED
+    registration.looking_for_partner = True
+    registration.save()
+
+
+def registrations_without_team(player: Player) -> list[Registration]:
+    """Leagues this player signed up for but has no team in yet, waitlists included."""
+    on_team = TeamMembership.objects.filter(player=player).values_list("league_id", flat=True)
+    return list(
+        Registration.objects.filter(player=player)
+        .exclude(status=Registration.Status.WITHDRAWN)
+        .exclude(league__status=League.Status.COMPLETE)
+        .exclude(league_id__in=on_team)
+        .select_related("league", "division")
+    )
 
 
 @transaction.atomic

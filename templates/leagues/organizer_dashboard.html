@@ -4,6 +4,10 @@
 {% if disputes %}<div class="card callout bad"><strong>Disputed scores need you:</strong>
   {% for game in disputes %}<div><a href="{% url 'organizer_game' league.slug game.pk %}">{{ game.team_a.name }} vs {{ game.team_b.name }}</a> · {{ game.slot.night.date|date:"M j" }}</div>{% endfor %}</div>{% endif %}
 
+{% if unconfirmed %}<div class="card callout warn"><strong>Waiting for confirmation:</strong>
+  {% for report in unconfirmed %}<div><a href="{% url 'organizer_game' league.slug report.game_id %}">{{ report.game.team_a.name }} {{ report.score_a }}–{{ report.score_b }} {{ report.game.team_b.name }}</a> · {{ report.game.slot.night.date|date:"M j" }}</div>{% endfor %}
+  <small>These don't count in the standings yet. Open a game to settle it yourself.</small></div>{% endif %}
+
 <div class="grid-2">
   <div class="card">
     <h3>Next step</h3>

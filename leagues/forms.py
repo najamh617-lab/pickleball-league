@@ -9,6 +9,7 @@ from accounts.models import Player
 from scoring.tiebreakers import TIEBREAKER_LABELS
 
 from .models import WEEKDAY_NAMES, Division, League, Registration
+from .services import league_takes_registrations
 
 COMMON_TIMEZONES = [
     "America/New_York",
@@ -141,7 +142,8 @@ class RegisterForm(forms.Form):
 
     def __init__(self, *args, league: League, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["division"].queryset = league.divisions.filter(registration_open=True)
+        if league_takes_registrations(league):
+            self.fields["division"].queryset = league.divisions.filter(registration_open=True)
         if league.team_size == 1:
             self.fields["mode"].choices = [(self.MODE_NEW_TEAM, "Register")]
             self.fields["team_name"].label = "Name shown on the schedule"

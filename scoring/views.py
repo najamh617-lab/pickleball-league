@@ -42,14 +42,14 @@ def game_detail(request, game_id):
     timezone.activate(ZoneInfo(league.timezone))
     try:
         my_team = services.user_team_in_game(request.user, game)
-        pending = services.pending_report(game)
+        pending = game.pending = services.pending_report(game)  # `game.pending` drives the status badge
+        own_pending = bool(pending and my_team and pending.submitting_team_id == my_team.id)
         can_submit = (
             my_team is not None
             and game.status == Game.Status.SCHEDULED
             and game.schedule.status == Schedule.Status.PUBLISHED
-            and not (pending and pending.submitting_team_id == my_team.id)
         )
-        can_confirm = bool(pending and my_team and pending.submitting_team_id != my_team.id)
+        can_confirm = bool(pending and my_team and not own_pending)
         return render(
             request,
             "scoring/game_detail.html",
@@ -60,7 +60,11 @@ def game_detail(request, game_id):
                 "pending": pending,
                 "can_submit": can_submit,
                 "can_confirm": can_confirm,
-                "score_form": ScoreForm(game=game),
+                "own_pending": own_pending,
+                "score_form": ScoreForm(
+                    game=game,
+                    initial={"score_a": pending.score_a, "score_b": pending.score_b} if own_pending else None,
+                ),
                 "dispute_form": DisputeForm(),
                 "is_organizer": league.is_organizer(request.user),
                 "history": game.score_reports.exclude(status=ScoreReport.Status.PENDING).select_related("submitting_team")[:5],

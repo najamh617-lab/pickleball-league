@@ -9,7 +9,7 @@ standings with configurable tiebreakers, and a public live scoreboard.
 
 ```bash
 cd pickleball-league
-python3 -m venv .venv
+python3.12 -m venv .venv          # 3.12 or 3.13; Django does not run on 3.15 yet
 source .venv/bin/activate
 pip install -r requirements-dev.txt
 python manage.py migrate

@@ -19,6 +19,7 @@
       <div class="callout warn">Your team still needs a partner. Send them this link:
         <div class="copy">{{ request.scheme }}://{{ request.get_host }}{% url 'join_team' entry.team.invite_token %}</div></div>
     {% endif %}
+    {% if entry.needs_score %}<h3>Enter the score</h3>{% for game in entry.needs_score %}{% include "_game.html" %}{% endfor %}{% endif %}
     {% if entry.upcoming %}<h3>Next games</h3>{% for game in entry.upcoming %}{% include "_game.html" %}{% endfor %}{% endif %}
     <div class="row" style="margin-top:.5rem"><a class="btn small secondary" href="{% url 'my_schedule' %}">Full schedule</a>
     {% if entry.league.status == "registration" or entry.league.status == "scheduling" %}
@@ -27,11 +28,14 @@
   </div>
 {% endfor %}
 
-{% for reg in solo_registrations %}
-  <div class="card"><h3>{{ reg.league.name }}</h3><p>You're registered in {{ reg.division.name }}{% if reg.status == "waitlisted" %} on the waitlist{% endif %}. The organizer will put you on a team.</p></div>
+{% for reg in without_team %}
+  <div class="card"><h3><a href="{% url 'league_detail' reg.league.slug %}">{{ reg.league.name }}</a></h3>
+    <p>{% if reg.status == "waitlisted" %}You're on the waitlist for {{ reg.division.name }}. The organizer will be in touch if a spot opens.{% else %}You're registered in {{ reg.division.name }}. The organizer will put you on a team.{% endif %}</p>
+    <form method="post" action="{% url 'league_withdraw' reg.league.slug %}" onsubmit="return confirm('Withdraw from this league?')">{% csrf_token %}<button class="small secondary" type="submit">Withdraw</button></form>
+  </div>
 {% endfor %}
 
-{% if not entries and not solo_registrations %}
+{% if not entries and not without_team %}
   <div class="card"><p>You're not in a league yet.</p><a class="btn" href="{% url 'home' %}">Find a league</a></div>
 {% endif %}
 

@@ -143,3 +143,41 @@ def test_team_on_published_schedule_is_protected(open_league, division, make_tea
     with pytest.raises(services.RegistrationError, match="published"):
         services.organizer_delete_team(c)
     assert TeamMembership.objects.filter(team=c).exists()
+
+
+def test_invited_partner_can_join_after_registration_closes(open_league, division, player, make_user):
+    """Closing registration stops new teams; it must not strand half-full ones."""
+    team = services.register_with_new_team(player, division, "Dinkers")
+    open_league.status = League.Status.SCHEDULING
+    open_league.save()
+    Division.objects.filter(pk=division.pk).update(registration_open=False)
+
+    services.join_team(make_user().player, team)
+    assert team.memberships.count() == 2
+
+
+@pytest.mark.parametrize("status", [League.Status.DRAFT, League.Status.COMPLETE])
+def test_cannot_join_a_team_outside_the_season(open_league, division, player, make_user, status):
+    team = services.register_with_new_team(player, division, "Dinkers")
+    open_league.status = status
+    open_league.save()
+    with pytest.raises(services.RegistrationError, match="isn't taking players"):
+        services.join_team(make_user().player, team)
+
+
+def test_registering_in_a_second_division_says_how_to_switch(open_league, division, player):
+    other = Division.objects.create(league=open_league, name="4.0")
+    services.register_solo(player, division)
+    with pytest.raises(services.RegistrationError, match="Withdraw.*My games"):
+        services.register_with_new_team(player, other, "Switchers")
+
+
+def test_approving_only_applies_to_waitlisted_players(open_league, division, player):
+    services.register_solo(player, division)
+    services.withdraw(player, open_league)
+    old = Registration.objects.get(player=player)
+    services.register_solo(player, division)
+    with pytest.raises(services.RegistrationError, match="waitlist"):
+        services.approve_waitlisted(old)
+    old.refresh_from_db()
+    assert old.status == Registration.Status.WITHDRAWN
