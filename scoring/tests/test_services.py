@@ -1,8 +1,11 @@
 """Score submission, confirmation, disputes, overrides, forfeits and standings."""
 
-import pytest
+from datetime import timedelta
 
-from scheduling.models import Game, Schedule
+import pytest
+from django.utils import timezone
+
+from scheduling.models import Game, Schedule, TimeSlot
 from scoring import services
 from scoring.models import ScoreReport
 
@@ -15,7 +18,10 @@ def published(schedule):
 
 
 @pytest.fixture
-def game(published, division, make_team, make_game):
+def game(published, division, make_team, make_game, slot):
+    # Already started: players can only score games that have begun.
+    slot.starts_at = timezone.now() - timedelta(hours=1)
+    slot.save()
     return make_game(make_team(division, name="Aces"), make_team(division, name="Bangers"))
 
 
@@ -134,7 +140,8 @@ def test_division_standings_count_only_final_and_forfeit(published, division, ma
     a, b, c = (make_team(division, name=n) for n in "ABC")
     slots = [TimeSlot.objects.get()]
     for i in (1, 2):
-        slots.append(TimeSlot.objects.create(night=slots[0].night, index=i, starts_at=datetime(2027, 1, 6, i, tzinfo=timezone.utc)))
+        slots.append(TimeSlot.objects.create(night=slots[0].night, index=i, starts_at=datetime(2026, 1, 6, i, tzinfo=timezone.utc)))
+    TimeSlot.objects.filter(pk=slots[0].pk).update(starts_at=datetime(2026, 1, 6, tzinfo=timezone.utc))
     g1 = make_game(a, b, game_slot=slots[0])
     g2 = make_game(a, c, game_slot=slots[1])
     g3 = make_game(b, c, game_slot=slots[2])
@@ -180,3 +187,23 @@ def test_organizer_sees_scores_waiting_for_confirmation(game):
     assert list(services.unconfirmed_reports(game.schedule.league)) == [report]
     services.confirm_score(report, member(game.team_b))
     assert list(services.unconfirmed_reports(game.schedule.league)) == []
+
+
+def test_players_cannot_score_a_game_before_it_starts(game):
+    TimeSlot.objects.filter(pk=game.slot_id).update(starts_at=timezone.now() + timedelta(hours=2))
+    game.refresh_from_db()
+    with pytest.raises(services.ScoringError, match="hasn't started"):
+        services.submit_score(game, member(game.team_a), 11, 6)
+    assert not game.score_reports.exists()
+
+
+def test_players_can_score_once_the_game_starts(game):
+    TimeSlot.objects.filter(pk=game.slot_id).update(starts_at=timezone.now() - timedelta(minutes=1))
+    game.refresh_from_db()
+    services.submit_score(game, member(game.team_a), 11, 6)
+
+
+def test_organizer_can_still_enter_an_early_result(game, organizer):
+    TimeSlot.objects.filter(pk=game.slot_id).update(starts_at=timezone.now() + timedelta(days=7))
+    game.refresh_from_db()
+    services.override_score(game, organizer, 11, 6)  # e.g. a game played early by agreement

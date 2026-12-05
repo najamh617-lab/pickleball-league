@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from zoneinfo import ZoneInfo
+
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -57,6 +59,24 @@ def _check_playable(game: Game) -> None:
         raise ScoringError("This game was cancelled.")
 
 
+def has_started(game: Game) -> bool:
+    return game.slot.starts_at <= timezone.now()
+
+
+def _check_started(game: Game) -> None:
+    """Players can't report a game before it starts (client rule).
+
+    This stops a score landing on the wrong meeting when two teams play
+    each other more than once. Organizers can still enter early results.
+    """
+    if not has_started(game):
+        local = timezone.localtime(game.slot.starts_at, ZoneInfo(game.schedule.league.timezone))
+        raise ScoringError(
+            f"This game hasn't started yet. You can report the score from {local:%a %b} {local.day}, "
+            f"{local:%I:%M %p}".replace(" 0", " ") + "."
+        )
+
+
 def _finalize(game: Game, score_a: int, score_b: int, winner: Team, source: str, status=Game.Status.FINAL):
     game.status = status
     game.score_a = score_a
@@ -79,11 +99,12 @@ def submit_score(game: Game, user, score_a: int, score_b: int) -> ScoreReport:
     confirmed immediately. A different score replaces theirs (marked
     disputed) and now needs the other team's confirmation.
     """
-    game = Game.objects.select_for_update().select_related("schedule__league").get(pk=game.pk)
+    game = Game.objects.select_for_update().select_related("schedule__league", "slot").get(pk=game.pk)
     _check_playable(game)
     team = user_team_in_game(user, game)
     if team is None:
         raise ScoringError("Only players in this game can report its score.")
+    _check_started(game)
     if game.status in (Game.Status.FINAL, Game.Status.FORFEIT):
         raise ScoringError("This game already has a final score. Ask the organizer to change it.")
     winner = _check_score(game, score_a, score_b)

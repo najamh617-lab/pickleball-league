@@ -48,6 +48,7 @@ def game_detail(request, game_id):
             my_team is not None
             and game.status == Game.Status.SCHEDULED
             and game.schedule.status == Schedule.Status.PUBLISHED
+            and services.has_started(game)
         )
         can_confirm = bool(pending and my_team and not own_pending)
         return render(
@@ -61,6 +62,7 @@ def game_detail(request, game_id):
                 "can_submit": can_submit,
                 "can_confirm": can_confirm,
                 "own_pending": own_pending,
+                "not_started": my_team is not None and not services.has_started(game),
                 "score_form": ScoreForm(
                     game=game,
                     initial={"score_a": pending.score_a, "score_b": pending.score_b} if own_pending else None,

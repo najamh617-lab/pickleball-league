@@ -7,8 +7,9 @@ Creates: 1 organizer, 30 players, a 4-week league with 4 courts (6:00–9:00 pm,
 30-minute games = 6 slots), and two doubles divisions with 7 and 8 teams.
 
 By default the league started a week ago on today's weekday, so night 1 has
-final scores, tonight is in progress (some final, some pending) and two nights
-are still to come. Pass --start YYYY-MM-DD for a league that hasn't started,
+final scores, tonight's games that have already started have scores (the
+first two slots final, the rest pending) and two nights are still to come.
+Scores go through the real rules, so before 6 pm tonight has none yet. Pass --start YYYY-MM-DD for a league that hasn't started,
 or --no-schedule to stop after creating teams.
 """
 
@@ -162,7 +163,7 @@ class Command(BaseCommand):
         league.save()
         schedule = publish_schedule(generate_schedule(league, seed=42))
         rng = random.Random(42)
-        today = timezone.localdate(timezone=ZoneInfo(league.timezone))
+        now = timezone.now()
 
         def player_user(team):
             return team.memberships.select_related("player__user").first().player.user
@@ -175,12 +176,11 @@ class Command(BaseCommand):
         games = Game.objects.filter(schedule=schedule).select_related("team_a", "team_b", "slot__night")
         finals = pending = 0
         for game in games.order_by("slot__night__date", "slot__index"):
-            night = game.slot.night.date
-            if night > today or (night == today and game.slot.index > 2):
-                continue
+            if game.slot.starts_at > now:
+                continue  # players can't score a game before it starts
             score_a, score_b = random_score()
             report = submit_score(game, player_user(game.team_a), score_a, score_b)
-            if night < today or game.slot.index < 2:
+            if now - game.slot.starts_at > timedelta(hours=12) or game.slot.index < 2:
                 confirm_score(report, player_user(game.team_b))
                 finals += 1
             else:

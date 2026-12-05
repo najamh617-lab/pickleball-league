@@ -16,7 +16,7 @@ PASSWORD = "pickleball-demo"
 
 
 @pytest.fixture
-def demo(db, settings):
+def demo(db, settings, evening):
     settings.DEBUG = True
     call_command("seed_demo")  # published schedule; started a week ago; tonight is live
     return League.objects.get(slug="demo-league")
@@ -32,6 +32,22 @@ def organizer_client(client, demo):
 def player_client(client, demo):
     client.login(username="demo_player01", password=PASSWORD)
     return client
+
+
+def evening_now():
+    from django.utils import timezone
+
+    return timezone.now()  # frozen by the `evening` fixture
+
+
+def test_future_game_cannot_be_scored_through_ui(client, demo):
+    game = published_game(demo, status="scheduled", slot__starts_at__gt=evening_now())
+    client.force_login(game.team_a.memberships.first().player.user)
+    html = client.get(reverse("game_detail", args=[game.id])).content.decode()
+    assert "Report the final score" not in html and "once the game starts" in html
+    response = client.post(reverse("submit_score", args=[game.id]), {"score_a": 11, "score_b": 4}, follow=True)
+    assert "started yet. You can report the score from" in response.content.decode()
+    assert not ScoreReport.objects.filter(game=game).exists()
 
 
 def published_game(league, **filters):
@@ -304,7 +320,10 @@ def test_signup_register_invite_and_join(client, db, settings):
 
 
 def test_score_submit_and_confirm_through_ui(client, demo):
-    game = published_game(demo, status="scheduled", score_reports__isnull=True)
+    from scoring.services import reset_game
+
+    game = published_game(demo, status="final")
+    reset_game(game, demo.owner)  # every started demo game has a score; clear one
     a_user = game.team_a.memberships.first().player.user
     b_user = game.team_b.memberships.first().player.user
 

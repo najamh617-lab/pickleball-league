@@ -24,6 +24,10 @@
 </div>
 {% endif %}
 
+{% if not_started and game.status == "scheduled" %}
+<div class="card"><p class="muted">You can report the score once the game starts.</p></div>
+{% endif %}
+
 {% if can_submit %}
 <div class="card">
   <h3>{% if own_pending %}Correct the score you sent{% elif pending %}Report a different score{% else %}Report the final score{% endif %}</h3>

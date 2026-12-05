@@ -20,6 +20,25 @@ def _fast_password_hashing(settings):
 
 
 @pytest.fixture
+def evening(monkeypatch):
+    """Freeze the clock at 7:15 pm today in the demo league's time zone.
+
+    The demo data scores only games that have started, so tests that check
+    tonight's live scores need a fixed time of day.
+    """
+    from datetime import UTC, datetime, time
+    from zoneinfo import ZoneInfo
+
+    from django.utils import timezone as dj_tz
+
+    chicago = ZoneInfo("America/Chicago")
+    real_now = dj_tz.now
+    frozen = datetime.combine(real_now().astimezone(chicago).date(), time(19, 15), tzinfo=chicago)
+    monkeypatch.setattr(dj_tz, "now", lambda: frozen.astimezone(UTC))
+    return frozen
+
+
+@pytest.fixture
 def make_user(db):
     def _make(**kwargs):
         n = next(_ids)

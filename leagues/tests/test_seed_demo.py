@@ -49,7 +49,7 @@ def test_seed_refuses_without_debug(settings):
 
 
 @pytest.mark.django_db
-def test_default_seed_publishes_and_scores_a_schedule():
+def test_default_seed_publishes_and_scores_a_schedule(evening):
     from scheduling.models import Game, Schedule
     from scoring.models import ScoreReport
 
@@ -59,3 +59,5 @@ def test_default_seed_publishes_and_scores_a_schedule():
     assert schedule.games.count() == 49
     assert schedule.games.filter(status=Game.Status.FINAL).count() > 0
     assert ScoreReport.objects.filter(game__schedule=schedule, status="pending").exists()
+    # Nothing that hasn't started yet has a score.
+    assert not ScoreReport.objects.filter(game__schedule=schedule, game__slot__starts_at__gt=evening).exists()
