@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 from django.db.models import Prefetch, Q
 from django.utils import timezone
@@ -17,8 +18,17 @@ GAME_RELATED = (
 )
 
 
+def game_phase(game: Game, now) -> str:
+    """Where an unscored game is in its evening: upcoming, playing or awaiting a score."""
+    if game.slot.starts_at > now:
+        return "upcoming"
+    if game.slot.starts_at + timedelta(minutes=game.schedule.league.slot_minutes) > now:
+        return "playing"
+    return "awaiting"
+
+
 def games_with_pending(queryset):
-    """Attach `pending` (the open ScoreReport or None) to each game."""
+    """Attach `pending` (the open ScoreReport or None) and `phase` to each game."""
     games = list(
         queryset.select_related(*GAME_RELATED).prefetch_related(
             Prefetch(
@@ -28,8 +38,10 @@ def games_with_pending(queryset):
             )
         )
     )
+    now = timezone.now()
     for game in games:
         game.pending = game.pending_reports[0] if game.pending_reports else None
+        game.phase = game_phase(game, now)
     return games
 
 

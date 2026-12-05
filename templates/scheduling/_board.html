@@ -17,7 +17,7 @@
               <div class="court-name"><span>{{ game.court.name }}</span><span>{{ game.division.name }}</span></div>
               <div class="line{% if game.winner_id == game.team_a_id %} won{% endif %}"><span>{{ game.team_a.name }}</span><span class="score">{% if game.score_a is not None %}{{ game.score_a }}{% elif game.pending %}{{ game.pending.score_a }}{% endif %}</span></div>
               <div class="line{% if game.winner_id == game.team_b_id %} won{% endif %}"><span>{{ game.team_b.name }}</span><span class="score">{% if game.score_b is not None %}{{ game.score_b }}{% elif game.pending %}{{ game.pending.score_b }}{% endif %}</span></div>
-              <div style="margin-top:.35rem">{% include "_status.html" %}{% if game.status == "scheduled" and not game.pending %}<span class="badge">Up next</span>{% endif %}</div>
+              <div style="margin-top:.35rem">{% include "_status.html" %}{% if game.status == "scheduled" and not game.pending %}{% if game.phase == "playing" %}<span class="badge live">Playing</span>{% elif game.phase == "awaiting" %}<span class="badge pending">Awaiting score</span>{% else %}<span class="badge">Up next</span>{% endif %}{% endif %}</div>
             </a>
           {% endif %}
         {% endfor %}

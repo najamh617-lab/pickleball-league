@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
+from django.utils.cache import patch_cache_control
 from django.views.generic import TemplateView
 
 from leagues.mixins import OrganizerRequiredMixin, PublicLeagueMixin
@@ -64,6 +65,12 @@ class TonightView(PublicLeagueMixin, TemplateView):
 
     template_name = "scheduling/tonight.html"
     partial = False
+
+    def get(self, request, *args, **kwargs):
+        response = super().get(request, *args, **kwargs)
+        # The board changes every few seconds; never serve a cached copy.
+        patch_cache_control(response, no_cache=True, max_age=0, must_revalidate=True)
+        return response
 
     def get_template_names(self):
         return ["scheduling/_board.html"] if self.partial else [self.template_name]

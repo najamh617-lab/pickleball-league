@@ -415,3 +415,24 @@ def test_stale_draft_warning_and_disabled_publish(client, db, settings):
     assert "Regenerate it, then publish" in response.content.decode()
     draft.refresh_from_db()
     assert draft.status == Schedule.Status.DRAFT
+
+
+def test_live_board_labels_each_unscored_game_by_time(client, demo, evening):
+    """At 7:15 pm: the 7:00 games are playing, later ones are up next, and an
+    unscored 6:00 game is waiting for its score, not "up next"."""
+    from scoring.services import reset_game
+
+    tonight = Night.objects.get(schedule__league=demo, schedule__status="published", date=evening.date())
+    early = Game.objects.filter(slot__night=tonight, slot__index=0).first()
+    reset_game(early, demo.owner)
+    Game.objects.filter(slot__night=tonight, slot__index=2).update(status="scheduled")
+    ScoreReport.objects.filter(game__slot__night=tonight, game__slot__index=2).delete()
+
+    board = client.get(reverse("tonight_board", args=[demo.slug]))
+    games = {g.pk: g for row in board.context["grid"].rows for g in row.cells if g}
+    assert games[early.pk].phase == "awaiting"
+    assert {g.phase for g in games.values() if g.slot.index == 2} == {"playing"}
+    assert {g.phase for g in games.values() if g.slot.index > 2} == {"upcoming"}
+    html = board.content.decode()
+    assert "Awaiting score" in html and "Playing" in html and "Up next" in html
+    assert "no-cache" in board.headers.get("Cache-Control", "")
